@@ -274,12 +274,12 @@ OutputLz (int *esc, int lzlen, int lzpos, const uint8_t *data, int curpos)
 {
   assert (lzlen >= 2 && lzlen <= maxlzlen);
   PutNBits ((*esc >> (8 - escBits)), escBits);	/* escBits>=0 */
+  PutValue (lzlen - 1);
   if (lzlen == 2) {
-    PutValue (lzlen - 1);
     PutBit (0);
     assert (lzpos <= 256);
-  } else {
-    PutValue (lzlen-1);
+  }
+  else {
     PutValue (((lzpos - 1) >> (8 + extraLZPosBits)) + 1);
     PutNBits (((lzpos - 1) >> 8), extraLZPosBits);
   }
