@@ -1,5 +1,3 @@
-;; to do => implement linked directory entries (with 24-bit addressing)
-
 ;;; @file menu.s
 ;;; Menu program for the Vic-MeMo
 ;;; @author Marko Mäkelä (msmakela@nic.funet.fi)
@@ -27,20 +25,20 @@
 
 MAXDIRSIZE	= 370	; maximum number of menu entries
 cBg		= 8	; background colour
-cBgS		= $f7	; background for selected entry
+cBgS		= $6e	; background for selected entry
 cFg		= 1	; foreground colour
-cFgS		= 6	; foreground for selected entry
+cFgD		= 7	; foreground colour for subdirectory entry
 
 LZPOS	= $9e		; 2 ZeroPage temporaries
 table	= $200		; RLE table
 
-menupos	= $9e		; menu position, 16 bits (menutxt=top)
-mout	= $d1		; pointer for writing menu characters
-mbits	= $f7		; bit store for menu characters
-mpos	= $f8		; displayed menu entry, 16 bits
-menuend	= $fa		; last menu entry, 16 bits
-scrend	= $fc		; end of screen memory for menu entries, 16 bits
-pagesiz	= $fe		; page size in bytes is MENULINES / 2 * DIRENTSIZE
+mout	= $d1			; pointer for writing menu characters
+cout	= $c3			; pointer for colourising menu entries
+mbits	= $f7			; bit store for menu characters
+typefl	= $f9			; directory entry type
+tmpos	= $f9			; temporary position, 24 bits
+menupos	= $fc			; menu position, 24 bits
+pagesiz	= $ff			; page size in bytes is MENULINES / 2
 
 bankreg	= $9800	; ROM bank switching register (A20..A13, default value $00)
 cfgreg	= $9801	; configuration register (default value $40)
@@ -57,14 +55,14 @@ cfgdef	= $40			; default configuration
 
 	.word $a000
 *	= $a000
-	.word reset	; RESET vector
-	.word reset	; NMI vector
+	.word reset		; RESET vector
+	.word reset		; NMI vector
 	.byte $41,$30,$c3,$c2,$cd; cartridge signature a0CBM
-	.word menutxt	; vector to end-of-menu pointer
+menuvec	.word rootmenu-$a000	; 24-bit vector to the first menu entry
+	.byte 0
 
 ;;; PuCrunch decruncher code starts
 block_stack
-prgtype	= $f7
 bitstr	= $f8
 esc	= $f9
 *	= $fa
@@ -185,30 +183,6 @@ lzloop	lda (LZPOS),y	; using abs,y is 3 bytes longer, only 1 cycle/byte faster
 	bne lzloop	; X loops, (256,1..255)
 	beq mainbeq
 
-getbit	asl bitstr
-	bne gbend
-getnew	pha
-INPOS = *+1
-	lda $aaaa	; ** PARAMETER
-	;; xxxxxxxx 101yyyyy yyyyyyyy
-	inc INPOS
-	bne getnew0
-	inc INPOS+1
-	bit INPOS+1
-	bvc getnew0	; bit 14 of address clear => below $c000
-	pha
-	lda #$a0	; reset the address to $a000
-	sta INPOS+1
-	pla
-	inc bankreg	; increment the bank
-	bne getnew0
-	inc cfgreg	; toggle A21
-getnew0	rol		; Shift out the next bit and
-			; shift in C=1 (last bit marker)
-	sta bitstr	; bitstr initial value = $80 == empty
-	pla
-gbend	rts
-
 ; getval => Gets a 'static huffman coded' value
 ; ** Scratches X, returns the value in A **
 getval	inx		; X <- 1
@@ -235,17 +209,49 @@ decrunch
 	jmp main		; branch always
 block_stack_end
 *	= block_stack_end - block_stack_ + block_stack
+block_stack2
+*	= block_stack_end
+block_stack2_
+getbit	asl bitstr
+	bne gbend
+getnew	pha
+INPOS = *+1
+	lda $aaaa	; ** PARAMETER
+	;; xxxxxxxx 101yyyyy yyyyyyyy
+	inc INPOS
+	bne getnew0
+	inc INPOS+1
+	bit INPOS+1
+	bvs getnewpage
+getnew0	rol		; Shift out the next bit and
+			; shift in C=1 (last bit marker)
+	sta bitstr	; bitstr initial value = $80 == empty
+	pla
+gbend	rts
+block_stack2_end
+*	= block_stack2_end - block_stack2_ + block_stack2
 
 block_temp
 *	= table+31
 block_temp_
-	;; read a byte from the compressed stream
+	;; get a new page of data
+getnewpage
+	pha
+	lda #$a0	; reset the address to $a000
+	sta INPOS+1
+	pla
+	inc bankreg	; increment the bank
+	bne getnew0
+	inc cfgreg	; toggle A21
+	bne getnew0	; branch always
+	;; read a byte from the compressed stream, expect C=1, return C=1
 getbyt
 INBANK = *+1
 	lda #0
 	sta bankreg
-;	lda INBANK1
-;	sta cfgreg
+INBANK1 = *+1
+	lda #0
+	sta cfgreg
 	jsr getnew
 	lda #0
 	sta bankreg
@@ -295,7 +301,6 @@ SCREENLEFT_N	= (LAST_COLUMN_N + FIRST_COLUMN_N) / 2 - 16
 RASTERLINE_N	= (FIRST_LINE + LINES_N) / 4 - 2 * MENULINES_N + 4 * (MENULINES_N / 2) - 5
 
 MENUSTART	= $1e00	; start of menu in screen memory
-DIRENTSIZE	= 13	; bytes per packed directory entry
 MENUEND_P	= MENULINES_P * 16 + MENUSTART
 MENUEND_N	= MENULINES_N * 16 + MENUSTART
 
@@ -316,26 +321,29 @@ reset
 	;; clean up the VIA chips and the processor
 	sei
 	lda #$7f
-	sta $913d	; disable VIA interrupts
-	sta $913e	; acknowledge VIA interrupts
+	sta $913d		; disable VIA interrupts
+	sta $913e		; acknowledge VIA interrupts
 	lda #0
-	sta $900e	; mute the audio
-	sta $9002	; blank the screen (zero columns)
+	sta $900e		; mute the audio
+	sta $9002		; blank the screen (zero columns)
+	.(
 	ldx #$a
-resvia	sta $9132,x
+loop	sta $9132,x		; initialize the VIA registers
 	dex
-	bpl resvia
-	stx $9123	; data direction register A (keyboard column scan)
-	;; clean the memory
-	txs
+	bpl loop
+	.)			; X=$ff
+	stx $9123		; data direction register A (keyboard column)
+	txs			; initialize the stack pointer
 	cld
-	inx
-resmem	inx
+	inx			; X=0
+	.(
+loop	inx			; fill $000..$3ff with $00
 	sta 0,x
 	sta $100,x
 	sta $200,x
 	sta $300,x
-	bne resmem
+	bne loop
+	.)
 	ldx #<casbuf
 	ldy #>casbuf
 	stx casvect		; initialize the tape buffer pointer
@@ -344,32 +352,27 @@ resmem	inx
 	;; check whether a key is pressed
 	ldx $9120
 	inx
-	beq resmenu
+	.(
+	beq menu
 	cpx #$ff
-	beq res3k	; 3 kilobytes
+	beq go3k		; 3 kilobytes
 	cpx #$80
-	beq res8k	; 8+ kilobytes
+	beq go8k		; 8+ kilobytes
 	jmp boot0k
-res3k	jmp boot3k
-res8k	jmp boot8k
-resmenu	;; no key pressed => go to the menu
-	stx $9123	; initialize the lines for normal keyboard input
+go3k	jmp boot3k
+go8k	jmp boot8k
+menu	;; no key pressed => go to the menu
+	.)
+	stx $9123		; select normal keyboard input
 	dex
-	stx $9122	; X=0
+	stx $9122		; X=0
 
 	;; initialize the screen output
 	lda #cBg
-	sta $900f	; black border and background
-	sta $9000	; non-interlaced screen mode
+	sta $900f		; black border and background
+	sta $9000		; non-interlaced screen mode
 	lda #$f0
-	sta $9005	; screen memory at $1e00, uppercase characters
-
-	lda #cFg	; initialize the colour memory
-	inx		; X=$ff
-rescol	inx
-	sta $9600,x
-	sta $9700,x
-	bne rescol
+	sta $9005		; screen memory at $1e00, uppercase characters
 
 	;; detect PAL/NTSC
 	.(
@@ -393,53 +396,52 @@ unknown	stx $900f
 	.)
 
 	;; video initialization
-tvinit	sta $9003	; MENULINES lines of 8 pixels high characters
-	stx $9001	; top screen line
-	sty $9000	; left screen column
+tvinit	sta $9003		; MENULINES lines of 8 pixels high characters
+	stx $9001		; top screen line
+	sty $9000		; left screen column
+	lsr
+	lsr
+	sta pagesiz
 
-	jsr $ff8a	; initialize the KERNAL jump vectors
+	jsr $ff8a		; initialize the KERNAL jump vectors
 	lda #>MENUSTART
 	sta screen
 	lda #$80
-	sta repeat
-	jsr $e536	; initialize the KERNAL screen and keyboard variables
+	sta repeat		; make all keys repeat
+	jsr $e536		; initialize the KERNAL screen and keyboard
 
-	;; determine the last menu position (to do)
+	;; copy the auxiliary code
 	.(
-	ldx #<menutxt
-	lda #>menutxt
-	stx menupos
-	sta menupos+1	; set the menu position at the top
-	stx menuend
-	sta menuend+1	; initially, set the menu end at the beginning
-loop	lda #$ff
-	ldy #10
-	cmp (menuend),y		; are all three "next" bytes $ff?
-	bne notlast
-	iny
-	cmp (menuend),y
-	bne notlast
-	iny
-	cmp (menuend),y
-	beq last		; yes, this is the last entry
-notlast	lda menuend		; no, go to next menu
-	adc #DIRENTSIZE-1
-	sta menuend
-	tax
-	lda menuend+1
-	adc #0
-	sta menuend+1
-	cpx #<menulst
-	sbc #>menulst
-	bcc loop		; loop until the end of the menu area
-
-last	jsr display
+	ldx #block_temp_end-block_temp_
+loop	lda block_temp-1,x
+	sta block_temp_-1,x
+	dex
+	bne loop
 	.)
-
+	.(
+	ldx #block_stack2_end-block_stack2_
+loop	lda block_stack2-1,x
+	sta block_stack2_-1,x
+	dex
+	bne loop
+	.)
+	.(
+	ldx #3
+loop	lda menuvec-1,x		; select the first entry of the root menu
+	sta menupos-1,x
+	dex
+	bne loop
+	.)
+	jsr display		; display the menu
+	.(
+	lda #(FIRST_LINE / 2) - 1
+vblank	cmp $9004
+	bcc vblank		; wait for vertical blank area
+	.)
 	lda #$90
-	sta $9002	; 16 characters per line, screen address $1e00
+	sta $9002		; 16 characters per line, screen address $1e00
 	lda #$40
-	sta $912b	; enable Timer A free run on VIA 1
+	sta $912b		; enable Timer A free run on VIA 1
 	rts
 
 	;; PAL mode
@@ -448,24 +450,11 @@ tvpal	lda #MENULINES_P * 2
 	ldy #SCREENLEFT_P
 	jsr tvinit
 
-	lda #MENULINES_P / 2 * DIRENTSIZE
-	sta pagesiz
-	lda #<MENUEND_P
-	sta scrend
-	lda #>MENUEND_P
-	sta scrend+1
 	lda #<irqp		; set the raster IRQ routine pointer
 	sta $314
 	lda #>irqp
 	sta $315
 
-	.(
-	ldx #16			; colourise the selection line
-	lda #cFgS
-colour	dex
-	sta MENULINES_P / 2 * 16 + $9600,x
-	bne colour
-	.)
 	;; synchronise with the screen
 	.(
 	ldx #RASTERLINE_P
@@ -504,7 +493,10 @@ delay	dex
 	ldy #3
 	dey
 	bne * - 1
-	beq tvstart
+#if (*/256) - ((*-3) / 256)
+#echo "error: page boundary crossed, timing affected"
+#endif
+beqtvst	beq tvstart
 
 	;; NTSC mode
 tvntsc	lda #MENULINES_N * 2
@@ -512,24 +504,11 @@ tvntsc	lda #MENULINES_N * 2
 	ldy #SCREENLEFT_N
 	jsr tvinit
 
-	lda #MENULINES_N / 2 * DIRENTSIZE
-	sta pagesiz
-	lda #<MENUEND_N
-	sta scrend
-	lda #>MENUEND_N
-	sta scrend+1
 	lda #<irqn		; set the raster IRQ routine pointer
 	sta $314
 	lda #>irqn
 	sta $315
 
-	.(
-	ldx #16			; colourise the selection line
-	lda #cFgS
-colour	dex
-	sta MENULINES_N / 2 * 16 + $9600,x
-	bne colour
-	.)
 	;; synchronise with the screen
 	.(
 	ldx #RASTERLINE_N
@@ -565,84 +544,76 @@ delay	dex
 	lda #<TIMER_VALUE_N
 	ldx #>TIMER_VALUE_N
 
-tvstart	sta $9126	; load the timer low byte latch
-	stx $9125	; start Timer A
+tvstart
+#if (beqtvst/256) - (tvstart / 256)
+#echo "error: page boundary crossed, timing affected"
+#endif
+	sta $9126		; load the timer low byte latch
+	stx $9125		; start Timer A
 
 	lda #$c0
-	sta $912e	; enable Timer A underflow interrupts
 	cli
+	sta $912e		; enable Timer A underflow interrupts
+	bne getchar		; the first call to "display" is redundant
 
 	;; main loop
 update	jsr display
-	.(
 getchar	jsr $ffe4
+	.(
 	beq getchar
-	tax
-	cpx #$13
+	ldx pagesiz
+	ldy #0
+	cmp #$13
 	bne nohome
 	;; home => move to the beginning of the list
-home	lda #<menutxt
-	sta menupos
-	lda #>menutxt
-	sta menupos+1
-	bne update	; branch always
-nohome	cpx #$93
+home	jsr prev
+	bcc home
+	bcs update
+nohome	cmp #$93
 	bne noend
 	;; clr => move to the end of the list
-end	lda menuend
-	sbc #DIRENTSIZE	; C=1
-	sta menupos
-	lda menuend+1
-	sbc #0
-	sta menupos+1
-	bne update	; branch always
-noend	lda menupos
-	cpx #$11
+end	jsr next
+	bcc end
+	bcs update
+noend	cmp #$11
 	bne nodown
 	;; down => move down by one entry
-	adc #DIRENTSIZE-1	; C=1
-down	sta menupos
-	bcc dhi
-	inc menupos+1
-dhi	cmp menuend
-	lda menupos+1
-	sbc menuend+1
+	jsr next
 	bcc update
-bcsend	bcs end		; branch always
-nodown	cpx #$1d
+	bcs getchar
+nodown	cmp #$1d
 	bne nonext
 	;; right => next page
-	clc
-	adc pagesiz
-	jmp down	; branch always
-nonext	cpx #$91
+nextp	jsr next
+	bcs update
+	dex
+	bne nextp
+	beq update		; branch always
+nonext	cmp #$91
 	bne noup
 	;; up => move up by one entry
-	sbc #DIRENTSIZE		; C=1
-up	sta menupos
-	bcs uhi
-	dec menupos+1
-uhi	cmp #<menutxt
-	lda menupos+1
-	sbc #>menutxt
-bcchome	bcc home
-	bcs update	; branch always
-noup	cpx #$9d
+	jsr prev
+	bcc update
+	bcs getchar
+noup	cmp #$9d
 	bne noprev
 	;; left => previous page
-	sbc pagesiz
-	jmp up
-noprev	cpx #$0d
+prevp	jsr prev
+	bcs update
+	dex
+	bne prevp
+bequpdate
+	beq update
+noprev	cmp #$0d
 	bne nogo
 	;; return => start the game
 	jmp launch
 
-nogo	ldy #0
-	txa
+nogo	tax
 	asl
 	asl
 	asl
-	sta mpos	; 5 bits of character code
+	sta mbits	; 5 bits of character code
 	cpx #$41
 	bcc noch
 	cpx #$5b
@@ -660,41 +631,19 @@ noch	cpx #$3
 	jmp getchar
 	;; lower-case character => move down until entry starts with char
 	;; if at end, move to beginning
-lch	ldx menupos
-chd	txa		; go down
-	clc
-	adc #DIRENTSIZE
-	sta menupos
-	bcc nchd
-	inc menupos+1
-nchd	ldx menupos
-	lda menupos+1
-	cpx menuend
-	sbc menuend+1
-	bcs bcsend
-chdc	lda (menupos),y		; compare against the character pressed
+lch	jsr next
+	bcs home
 	and #$f8
-	cmp mpos
-	bne chd
-	jmp update
+	eor mbits
+	bne lch
+	beq bequpdate
 	;; upper-case character => move up until entry starts with char
-uch	ldx menupos
-chu	txa		; go up
-	sec
-	sbc #DIRENTSIZE
-	sta menupos
-	bcs nchu
-	dec menupos+1
-nchu	ldx menupos
-	lda menupos+1
-	cpx #<menutxt
-	sbc #>menutxt
-	bcc bcchome
-chuc	lda (menupos),y
+uch	jsr prev
+	bcs end
 	and #$f8
-	cmp mpos
-	bne chu
-	jmp update
+	eor mbits
+	bne uch
+	beq bequpdate
 	.)
 
 	;; select the memory configuration
@@ -729,91 +678,204 @@ bptrset	sta screen
 	jmp ijmp
 
 	;; display the menu, centered at the current entry (menupos)
-display	ldx #<MENUSTART
-	ldy #>MENUSTART
-	stx mout
-	sty mout+1
-	lda menupos
-	sec
-	sbc pagesiz
-	sta mpos
-	lda menupos+1
-	sbc #0
-	sta mpos+1
-nextln	ldx mpos
-	tay
-	cpx #<menutxt
-	sbc #>menutxt
-	bcc blank
-	cpx menuend
-	tya
-	sbc menuend+1
-	bcs blank
-	ldy #0
-	sty mbits
-nextch	jsr getmch
-	ldx #0
-	sta (mout,x)
-	inc mout
-	lda mout
-	and #$0f
-	bne nextch
-	lda mout
-	bne advln
-	inc mout+1
-	bne advln	; branch always
-blank	ldy #16		; draw a blank line
-	lda #$20
-blloop	dey
-	sta (mout),y
-	bne blloop
+display	ldy #0
+	lda #>MENUSTART
+	sty mout
+	sta mout+1
+	lda #>$9600
+	sty cout
+	sta cout+1
+	.(			; rewind by half a page
+	ldx pagesiz
+loop	jsr prev
+	bcs done
+	dex
+	bne loop
+done	.)
+	txa			; X=number of blank lines to display at top
+	pha
+	.(
+	beq done
+loop	jsr blankln		; display blank lines at top if needed
+	dex
+	bne loop
+done	.)
+	pla
+	tax
+	jsr curr
+	.(
+loop	cpx pagesiz		; display menu entries at top
 	clc
+	beq done
+	jsr println
+	inx
+	bne loop		; branch always
+done	.)
+	inx
+	.(
+loop	bcs done
+	jsr println		; display the selection and following entries
+	dex
+	bne loop
+done	.)
+	txa
+	.(
+	beq done
+	pha
+loop	jsr blankln		; display X blank lines at bottom
+	dex
+	bne loop
+	pla
+	tax
+done	.)
+	.(
+loop	cpx pagesiz
+	bcs done
+	jsr prev		; rewind to the selected menu entry
+	inx
+	bne loop
+done	.)
+	rts
+
+	;; display a blank line, leave Y=0 and C=0, X unaffected, A trashed
+blankln	ldy #15
+	.(
+loop	lda #$20
+	sta (mout),y
+	lda #cFg
+	sta (cout),y
+	dey
+	bpl loop
+	.)
+	iny
+	clc			; advance to next line
 	lda mout
 	adc #16
 	sta mout
-	tax
-	lda mout+1
-	adc #0
-	sta mout+1
-	txa
-advln	cmp scrend
-	lda mout+1
-	sbc scrend+1
-	bcs dispdon
-	lda mpos
-	adc #DIRENTSIZE	; C=0
-	sta mpos
-	lda mpos+1
-	adc #0
-	sta mpos+1
-	bne nextln	; branch always
-dispdon	rts
+	sta cout
+	.(
+	bcc done
+	inc mout+1
+	inc cout+1
+	clc
+done	rts
+	.)
 
-	;; get a character from the menu entry
-	;; destroys X, needs Y, returns character in A
-getmch	ldx #5		; 5 bits per byte
-	lda #0
-getmch0	asl mbits
-	bne getmch1
-	pha
-	lda (mpos),y
-	iny
-	sec
+	;; display a menu entry, preserve X, assume Y=0, trash A, C=1 on EOF
+println	sec
 	rol
 	sta mbits
+	rol			; read the first bit of the first character
+	ldy #4			; 4 bits remaining of the first character
+	.(
+loop	asl mbits		; read a bit
+	bne gotbit
+	pha			; C=1 from mbits
+	jsr getbyt		; get a new byte
+	rol			; C=1 after getbyt
+	sta mbits
 	pla
-getmch1	rol
-	dex
-	bne getmch0
-	tax
+gotbit	rol
+	dey
+	bne loop
+	and #$1f		; mask 5 bits
+	tay
 	bne nospc
 	lda #$20		; zero is mapped to space
-	rts
-nospc	cpx #27			; 1..26 are A..Z
-	bcc gotmch
-	lda charmap-27,x	; map special characters
-gotmch	rts
+	bne gotch		; branch always
+nospc	cpy #27			; 1..26 are A..Z
+	bcc gotchar
+	lda charmap-27,y	; map special characters
+gotchar	ldy #0
+gotch	sta (mout),y
+	bit typefl
+	bmi notdir
+	lda #cFgD
+	.byte $2c
+notdir	lda #cFg
+	sta (cout),y
+	ldy #5			; get 5 bits for the next character
+	inc mout
+	inc cout
+	bne noadj
+	inc mout+1
+	inc cout+1
+noadj	lda #16-1		; 16 characters per line
+	bit mout
+	bne loop
+	.)
+	;; go to next menu entry, set C=1 if there is none
+	;; preserve X and Y, A=first byte of encoded file name
+next	jsr getbyt1
+	jsr getbyt
+	jsr getbyt
+	jsr getbyt
+	jmp prev2
+
+	;; map of non-alphabetic characters
 charmap	.byte ".", "'", "(", ")", "-"
+
+	;; go to previous menu entry, set C=1 if there is none
+	;; preserve X and Y, A=first byte of encoded file name
+prev	jsr getbyt1
+prev2	sta tmpos
+	jsr getbyt
+	sta tmpos+1
+	jsr getbyt
+	sta tmpos+2
+	ora #$c0		; mask the status bits
+	.(
+	eor #$ff
+	bne nonempty
+	lda tmpos+1
+	eor #$ff
+	bne nonempty
+	lda tmpos
+	eor #$ff
+	bne nonempty
+	sec
+	rts
+nonempty
+	.)
+	lda tmpos
+	sta menupos
+	lda tmpos+1
+	sta menupos+1
+	lda tmpos+2
+	sta menupos+2
+	;; re-read the first character of current menu entry
+curr	jsr getbyt1
+	jsr getbyt		; skip 6 bytes (prev and next links)
+	jsr getbyt
+	sta typefl
+	jsr getbyt
+	jsr getbyt
+	jsr getbyt
+	sta typefl+1
+	jsr getbyt
+	clc
+	rts			; return the first byte of the menu entry
+
+	;; convert the address and read the first character to A, set C=1
+getbyt1	lda menupos
+	sta INPOS
+	lda menupos+1
+	sta tmpos
+	and #$1f
+	ora #$a0
+	sta INPOS+1
+	lda menupos+2
+	asl tmpos
+	rol
+	asl tmpos
+	rol
+	asl tmpos
+	rol
+	sta INBANK
+	lda #(cfgdef/2)+$80	; set C=1 after rol
+	rol
+	sta INBANK1
+	jmp getbyt
 
 irqp	;; PAL IRQ handler
 	lda $9124	; get the Timer A value
@@ -856,105 +918,111 @@ save4	cmp #2	; spend the rest of the cycles
 	pla
 	rti
 
-	;; Uncrunch and launch the current program (in menupos)
-launch
-	sei
-	;; Copy the auxiliary code in place
-	.(
-	ldx #block_temp_end-block_temp_
-loop	lda block_temp-1,x
-	sta block_temp_-1,x
-	dex
-	bne loop
-	.)
-	stx $9002	; blank the screen (zero columns)
-	lda #$7f
-	sta $913d	; disable VIA interrupts
-	sta $913e	; acknowledge VIA interrupts
+	;; select a subdirectory
+subdir	lda #16
+	adc menupos
+	sta menupos
+	lda menupos+1
+	adc #0
+	sta menupos+1
+	lda menupos+2
+	adc #0
+	sta menupos+2
+	jsr prev
+	jmp update
 
-	ldx #block_stack_end-block_stack_
+	;; Uncrunch and launch the current program (at menupos)
+launch	jsr curr
+	lda typefl
+	asl
+	bcc subdir
+	sei
+	asl
+	lda typefl+1
+	php			; C=1 if BASIC program, C=0 if cartridge
+	pha
+	;; copy the decruncher code
 	.(
+	ldx #block_stack_end-block_stack_
 loop	lda block_stack-1,x
 	sta !block_stack_-1,x	; prohibit zero page addressing
 	dex
 	bne loop
 	.)
+	stx $9002		; blank the screen (zero columns)
+	lda #$7f
+	sta $913d		; disable VIA interrupts
+	sta $913e		; acknowledge VIA interrupts
 
 	;; Set the start address of the compressed data
-	ldy #DIRENTSIZE-1
-	lda (menupos),y
-	sta INBANK
-	dey
-	lda (menupos),y
-	sta prgtype
-	and #$1f
-	ora #$a0
-	sta INPOS+1
-	dey
-	lda (menupos),y
-	sta INPOS
+	.(
+	sec			; getbyt needs C=1
+	ldx #10
+loop	jsr getbyt		; skip the rest of the encoded file name
+	dex
+	bne loop
+	.)
 
+	sta OUTWARP		; end address high of first output block
 	jsr getbyt
-	sta OUTWARP	; end address high of first output block
-	jsr getbyt
-	sta esc		; starting escape
+	sta esc			; starting escape
 
-	jsr getbyt	; read startAddr
+	jsr getbyt		; read startAddr
 	sta OUTPOS
 	jsr getbyt
 	sta OUTPOS+1
-	jsr getbyt	; read # of escape bits
+	jsr getbyt		; read # of escape bits
 	sta escB0+1
 	sta escB1+1
-	lda #8		; C=1 after getbyt
+	lda #8			; C=1 after getbyt
 	sbc escB1+1
-	sta noesc+1	; 8-escBits
+	sta noesc+1		; 8-escBits
 
 	jsr getbyt
-	sta mg+1	; maxGamma + 1
-	lda #9		; C=1 after getbyt
-	sbc mg+1	; 8 - maxGamma == (8 + 1) - (maxGamma + 1)
+	sta mg+1		; maxGamma + 1
+	lda #9			; C=1 after getbyt
+	sbc mg+1		; 8 - maxGamma == (8 + 1) - (maxGamma + 1)
 	sta longrle+1
 	jsr getbyt
-	sta mg1+1	; (1<<maxGamma)
+	sta mg1+1		; (1<<maxGamma)
 	asl
 	clc
 	sbc #0
-	sta mg21+1	; (2<<maxGamma) - 1
+	sta mg21+1		; (2<<maxGamma) - 1
 	jsr getbyt
 	sta elzpb+1
 
-	jsr getbyt	; rleUsed
+	jsr getbyt		; rleUsed
 	ldx #0
 	tay
 	.(
-rleinit	beq norle	; Y == 0 ?
+loop	beq done		; Y == 0 ?
 	jsr getbyt
-	sta table,x	; initialize the RLE table
+	sta table,x		; initialize the RLE table
 	inx
 	dey
-	bne rleinit
-norle	lda #$80
-	.)
+	bne loop
+done	.)
+	lda #$80
 	sta bitstr
-	lda prgtype	; read the program type code
-	and #$60	; b7=cartridge, b6..b5 says 0x20=3k, 0x40=8k, 0x60=0k
-	cmp #$40
+	pla			; memory expansion type => $40 = 3k, $80 = 8k
+	cmp #$80
 	beq use8k
 	bcc use3k
-use0k	lda #cfg0k	; also RAM disable
+use0k	lda #cfg0k
 	.byte $2c
-use3k	lda #cfg3k	; also RAM enable, RAM[1-3] select
+use3k	lda #cfg3k
 	.byte $2c
-use8k	lda #cfg8k	; also RAM enable, BLK[1-3] select
+use8k	lda #cfg8k
 	pha
 	ldx INBANK
-	jsr decrunch	; decrunch
+	jsr decrunch
 	jsr cpreset
 	pla
+	plp
+	ora #$20		; enable RAM at BLK5
 	sta block_reset_+1
-	bit prgtype
-	bmi invoke
+	bcc invoke		; C=1 if BASIC program, C=0 if cartridge
 	;; not an auto-start cartridge
 	lda OUTPOS
 	sta bend	; copy the end address
@@ -1006,7 +1074,65 @@ loop	lda block_reset-1,x
 	stx repeat		; restore normal key repeat
 	rts
 
-	;; the first entry of the root directory follows
-	.word menulst
-menutxt	.dsb DIRENTSIZE * MAXDIRSIZE, $ff
-menulst
+rootmenu
+	.byte $ff, $ff, $7f	; no previous entry, this is a directory
+	.word menutxt-$a000
+	.byte $c0
+;	.byte $ff, $ff, $ff	; no next entry
+	.byte $de, $c0, $00, $00, $00, $00, $00, $00, $00, $00 ; ".."
+	.word rootmenu-$a000
+	.byte $00
+	
+	;; the first actual entry of the root directory follows
+menutxt	.word rootmenu-$a000
+	.byte $c0		; this is a BASIC program
+	.word menutxt2-$a000
+	.byte $c0
+	.byte $41, $58, $c7, $82, $ef, $93, $08, $00, $00, $00;file name
+	;; the compressed stream goes here
+	.byte $80, $03, $01, $10, $02, $08, $80, $00, $02, $00
+	.byte $4c, $14, $10, $d9, $32, $44, $90, $8b, $b4, $4f
+	.byte $20, $57, $4f, $52, $4c, $44, $22, $dc, $77, $ff, $f0
+
+menutxt2
+	.word menutxt-$a000
+	.byte $80
+	.word menutxt3-$a000
+	.byte $c0
+	.byte $9d, $24, $98, $16, $60, $00, $00, $00, $00, $00 ; file name
+	;; the compressed stream goes here
+	.byte $80, $01, $00, $a0, $04, $08, $80, $00, $00, $09, $a0, $13
+	.byte $f9, $04, $c3, $0f, $0b, $35, $e3, $b8, $3e, $41, $30, $4f
+	.byte $41, $bf, $ff, $80, $ff
+
+menutxt3
+	.word menutxt2-$a000
+	.byte 0
+	.word menutxt4-$a000
+	.byte 0
+	.byte $62, $67, $40, $00, $00, $00, $00, $00, $00, $00 ; file name
+	;; the compressed stream goes here
+menutxt4
+	.word menutxt3-$a000
+	.byte 0
+	.word menutxt5-$a000
+	.byte 0
+	.byte $42, $40, $76, $3c, $45, $00, $00, $00, $00, $00 ; file name
+	;; pointer to start of subdirectory
+	.word submenu-$a000
+	.byte 0
+menutxt5
+	.word menutxt4-$a000
+	.byte $c0		; BASIC program
+	.byte $ff, $ff, $ff	; no next entry, no mem expansion
+	.byte $62, $67, $40, $00, $00, $00, $00, $00, $00, $00 ; file name
+	;; the compressed stream goes here
+	.byte $80, $03, $01, $10, $02, $08, $80, $00, $02, $00
+	.byte $4c, $14, $10, $d9, $32, $44, $90, $8b, $b4, $4f
+	.byte $20, $57, $4f, $52, $4c, $44, $22, $dc, $77, $ff, $f0
+
+submenu	.byte $ff, $ff, $7f	; no previous entry, this is a directory
+	.byte $ff, $ff, $ff	; no next entry
+	.byte $de, $c0, $00, $00, $00, $00, $00, $00, $00, $00 ; ".."
+	.word rootmenu-$a000
+	.byte $00
