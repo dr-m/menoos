@@ -1,6 +1,6 @@
 CC = gcc
-CFLAGS = -O9 -Wall -ansi -pedantic
-#CFLAGS = -g -Wall -ansi -pedantic
+CFLAGS = -O3 -Wall -std=c89 -D_BSD_SOURCE -pedantic
+#CFLAGS = -g -Wall -std=c89 -D_BSD_SOURCE -pedantic
 
 TARGET = makecart
 SRCS = main.c readline.c crunch.c
