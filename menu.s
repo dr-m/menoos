@@ -1,12 +1,12 @@
 ;;; @file menu.s
 ;;; Menu program for the Vic-MeMo
-;;; @author Marko Mäkelä (msmakela@nic.funet.fi)
+;;; @author Marko Mäkelä (marko.makela@iki.fi)
 ;;; The PuCrunch decompressor is based on code by Pasi Ojala (albert@cs.tut.fi)
 
 ;;; This file can be compiled with xa
 ;;; (Cross-Assembler 65xx V2.1.4h 12dec1998 (c) 1989-98 by A.Fachat)
 
-;;; Copyright © 2001,2003 Marko Mäkelä (msmakela@nic.funet.fi)
+;;; Copyright © 2001,2003,2005 Marko Mäkelä (marko.makela@iki.fi)
 ;;; Copyright © 1997-2000 Pasi Ojala (albert@cs.tut.fi)
 ;;;
 ;;;     This program is free software; you can redistribute it and/or modify
@@ -591,6 +591,7 @@ nonext	cmp #$91
 	bne noup
 	;; up => move up by one entry
 	jsr prev
+bccupdate
 	bcc update
 	bcs getchar
 noup	cmp #$9d
@@ -842,15 +843,15 @@ nonempty
 	lda tmpos+2
 	sta menupos+2
 	;; re-read the first character of current menu entry
-curr	jsr getbyt1
-	jsr getbyt		; skip 6 bytes (prev and next links)
-	jsr getbyt
-	sta typefl
+curr	jsr getbyt1		; skip the prev and next links
 	jsr getbyt
 	jsr getbyt
+	sta typefl		; store the MSB of prev link
 	jsr getbyt
-	sta typefl+1
 	jsr getbyt
+	jsr getbyt
+	sta typefl+1		; store the MSB of next link
+	jsr getbyt		; read the first byte of the menu entry
 	clc
 	rts			; return the first byte of the menu entry
 
@@ -917,7 +918,10 @@ save4	cmp #2	; spend the rest of the cycles
 	rti
 
 	;; select a subdirectory
-subdir	lda #16
+subdir	.(
+	asl
+	bcc nosubdir		; reserved directory entry type (00)
+	lda #15			; +1 (carry is set)
 	adc menupos
 	sta menupos
 	lda menupos+1
@@ -927,7 +931,9 @@ subdir	lda #16
 	adc #0
 	sta menupos+2
 	jsr prev
+nosubdir
 	jmp update
+	.)
 
 	;; Uncrunch and launch the current program (at menupos)
 launch	jsr curr
@@ -1012,27 +1018,26 @@ use0k	lda #cfg0k
 use3k	lda #cfg3k
 	.byte $2c
 use8k	lda #cfg8k
-	sta INCFG
-	ora #$20
 	sta INCFG1
+	and #$ff-$20
+	sta INCFG		; select Flash ROM at BLK5
 	ldx INBANK
 	jsr decrunch
-	jsr cpreset
-	plp
-	lda INCFG1
-	sta block_reset_+1
-	bcc invoke		; C=1 if BASIC program, C=0 if cartridge
-	;; not an auto-start cartridge
 	lda OUTPOS
 	sta bend	; copy the end address
 	lda OUTPOS+1
 	sta bend+1
-	ldy block_reset_+1
+	ldy INCFG1
+	jsr cpreset	; copy the trampoline code for starting
+	plp
+	sty block_reset_+1
+	bcc invoke		; C=1 if BASIC program, C=0 if cartridge
+	;; not an auto-start cartridge
 	lda #$1e	; A => screen at $1e00
 	ldx #$10	; X => BASIC at $1000
-	cpy #cfg0k+$20	; cf. use0k
+	cpy #cfg0k
 	beq lexp0k
-	cpy #cfg3k+$20	; cf. use3k
+	cpy #cfg3k
 	beq lexp3k
 	;; expanded 8k+
 	txa		; A => screen at $1000
@@ -1073,27 +1078,43 @@ loop	lda block_reset-1,x
 	stx repeat		; restore normal key repeat
 	rts
 
+;;; TODO
+; - dirent->prev < dirent || dirent->prev == 0x7fffff
+; - dirent->next > dirent
+
+; Memory availability map (2 bytes for each 2..65536 bytes)
+; - 2 bytes containing the length of the block (0..65534), minus 2
+; - 65535=start of unallocated area
+
 	.word firstfree-*-4
 #ifdef EMPTY
 rootmenu
+	;; 3 bytes: directory entry type + link to previous entry
+	;; b23..b22: type of directory entry
+	;;  00=reserved
+	;;  01=subdirectory (pointer to first entry follows)
+	;;  10=cartridge
+	;;  11=BASIC program
+	;; b21..b0: start address of previous entry; 0x3fffff=none
 	.byte $ff, $ff, $7f	; no previous entry, this is a directory
+	;; 3 bytes: memory expansion type + link to next entry
+	;; b23..b22: type of memory expansion (ignored for subdirectories)
+	;;  00=reserved
+	;;  01=3k
+	;;  10=24k
+	;;  11=no expansion (or the entry is a subdirectory)
+	;;  There will be RAM at BLK5 in any case.
+	;; b21..b0: start address of next entry; or 0x3fffff=none
 	.byte $ff, $ff, $ff	; no next entry
+	;; 10 bytes: file name [ A-Z.'()-]{16} (in a 5-bit character set)
 	.byte $de, $c0, $00, $00, $00, $00, $00, $00, $00, $00 ; ".."
+	;; this is a subdirectory: include link to the subdirectory
 	.word rootmenu-$a000	; start of "parent" directory, the root
 	.byte $00
 #else
 rootmenu
-	.byte $ff, $ff, $7f	; no previous entry, this is a directory
-	.word menutxt-$a000
-	.byte $c0
-;	.byte $ff, $ff, $ff	; no next entry
-	.byte $de, $c0, $00, $00, $00, $00, $00, $00, $00, $00 ; ".."
-	.word rootmenu-$a000
-	.byte $00
-	
-	;; the first actual entry of the root directory follows
-menutxt	.word rootmenu-$a000
-	.byte $c0		; this is a BASIC program
+menutxt
+	.byte $ff, $ff, $ff	; no previous entry; this is a BASIC program
 	.word menutxt2-$a000
 	.byte $c0
 	.byte $41, $58, $c7, $82, $ef, $93, $08, $00, $00, $00;file name
@@ -1115,14 +1136,14 @@ menutxt2
 
 menutxt3
 	.word menutxt2-$a000
-	.byte 0
+	.byte $40		; directory
 	.word menutxt4-$a000
 	.byte 0
 	.byte $62, $67, $40, $00, $00, $00, $00, $00, $00, $00 ; file name
 	;; the compressed stream goes here
 menutxt4
 	.word menutxt3-$a000
-	.byte 0
+	.byte $40		; directory
 	.word menutxt5-$a000
 	.byte 0
 	.byte $42, $40, $76, $3c, $45, $00, $00, $00, $00, $00 ; file name
