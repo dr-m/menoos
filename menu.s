@@ -43,14 +43,14 @@ pagesiz	= $ff			; page size in bytes is MENULINES / 2
 bankreg	= $9800	; ROM bank switching register (A20..A13, default value $00)
 cfgreg	= $9801	; configuration register (default value $40)
 	;; b7 == 1 => I/O2 disabled until RESET
-	;; b6 == 1 => ROM write protect (default)
+	;; b6 == 1 => BLK5 write protect (default)
 	;; b5 == 1 => RAM at BLK5 (instead of ROM)
 	;; b4 => 0=3k (RAM1-3), 1=8k (BLK1)
 	;; b3 == 1 => master RAM enable
 	;; b0 => A21
-cfg0k	= $40			; select 0k RAM
-cfg3k	= $48			; select 3k RAM
-cfg8k	= $58			; select 8k+ RAM
+cfg0k	= $20			; select 0k RAM
+cfg3k	= $28			; select 3k RAM
+cfg8k	= $38			; select 8k+ RAM
 cfgdef	= $40			; default configuration
 
 *	= $a000
@@ -147,10 +147,9 @@ dorle	jsr putch	;+dex
 mainbeq	beq main	; reverse condition -> jump always
 
 eof	ldx #0
-	stx bankreg
-	lda #$fe
-	and cfgreg
-	sta cfgreg
+	stx bankreg	; A20..A13=0
+	ldx #cfgdef
+	stx cfgreg	; A21=0
 	rts
 
 lz77	jsr getval	; X = 0
@@ -204,7 +203,6 @@ getchkf	bne getbits
 ; the entry point
 decrunch
 	stx bankreg
-	sta cfgreg
 	jmp main		; branch always
 block_stack_end
 *	= block_stack_end - block_stack_ + block_stack
@@ -214,17 +212,23 @@ block_stack2_
 getbit	asl bitstr
 	bne gbend
 getnew	pha
+INCFG = *+1
+	lda #cfgdef
+	sta cfgreg	; select Flash ROM at BLK5
 INPOS = *+1
 	lda $aaaa	; ** PARAMETER
-	;; xxxxxxxx 101yyyyy yyyyyyyy
-	inc INPOS
+	rol		; Shift out the next bit and
+			; shift in C=1 (last bit marker)
+	sta bitstr	; bitstr initial value = $80 == empty
+	inc INPOS	; increment bits A0..A12
 	bne getnew0
 	inc INPOS+1
 	bit INPOS+1
-	bvs getnewpage
-getnew0	rol		; Shift out the next bit and
-			; shift in C=1 (last bit marker)
-	sta bitstr	; bitstr initial value = $80 == empty
+	bvs getnewpage	; A0..A12 wrapped around => increment A13..A20
+getnew0
+INCFG1 = *+1
+	lda #cfgdef
+	sta cfgreg	; select RAM at BLK5
 	pla
 gbend	rts
 block_stack2_end
@@ -235,27 +239,22 @@ block_temp
 block_temp_
 	;; get a new page of data
 getnewpage
-	pha
 	lda #$a0	; reset the address to $a000
 	sta INPOS+1
-	pla
 	inc bankreg	; increment the bank
 	bne getnew0
-	inc cfgreg	; toggle A21
+	inc INCFG	; toggle A21
 	bne getnew0	; branch always
 	;; read a byte from the compressed stream, expect C=1, return C=1
 getbyt
 INBANK = *+1
 	lda #0
 	sta bankreg
-INBANK1 = *+1
-	lda #0
-	sta cfgreg
 	jsr getnew
+	lda bankreg
+	sta INBANK
 	lda #0
 	sta bankreg
-	lda #cfgdef
-	sta cfgreg
 	lda bitstr
 	ror
 	rts
@@ -873,7 +872,7 @@ getbyt1	lda menupos
 	sta INBANK
 	lda #(cfgdef/2)+$80	; set C=1 after rol
 	rol
-	sta INBANK1
+	sta INCFG
 	jmp getbyt
 
 irqp	;; PAL IRQ handler
@@ -1013,13 +1012,14 @@ use0k	lda #cfg0k
 use3k	lda #cfg3k
 	.byte $2c
 use8k	lda #cfg8k
-	pha
+	sta INCFG
+	ora #$20
+	sta INCFG1
 	ldx INBANK
 	jsr decrunch
 	jsr cpreset
-	pla
 	plp
-	ora #$20		; enable RAM at BLK5
+	lda INCFG1
 	sta block_reset_+1
 	bcc invoke		; C=1 if BASIC program, C=0 if cartridge
 	;; not an auto-start cartridge
@@ -1073,6 +1073,15 @@ loop	lda block_reset-1,x
 	stx repeat		; restore normal key repeat
 	rts
 
+	.word firstfree-*-4
+#ifdef EMPTY
+rootmenu
+	.byte $ff, $ff, $7f	; no previous entry, this is a directory
+	.byte $ff, $ff, $ff	; no next entry
+	.byte $de, $c0, $00, $00, $00, $00, $00, $00, $00, $00 ; ".."
+	.word rootmenu-$a000	; start of "parent" directory, the root
+	.byte $00
+#else
 rootmenu
 	.byte $ff, $ff, $7f	; no previous entry, this is a directory
 	.word menutxt-$a000
@@ -1135,5 +1144,6 @@ submenu	.byte $ff, $ff, $7f	; no previous entry, this is a directory
 	.byte $de, $c0, $00, $00, $00, $00, $00, $00, $00, $00 ; ".."
 	.word rootmenu-$a000
 	.byte $00
-
+#endif
+firstfree
 	.dsb $c000-*, $ff
