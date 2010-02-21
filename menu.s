@@ -23,7 +23,7 @@
 ;;;     along with this program; if not, write to the Free Software
 ;;;     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 
-MAXDIRSIZE	= 370	; maximum number of menu entries
+DIRENTSIZE	= 16+6	; size of a directory entry in bytes
 cBg		= 8	; background colour
 cBgS		= $6e	; background for selected entry
 cFg		= 1	; foreground colour
@@ -299,6 +299,7 @@ SCREENLEFT_N	= (LAST_COLUMN_N + FIRST_COLUMN_N) / 2 - 16
 RASTERLINE_N	= (FIRST_LINE + LINES_N) / 4 - 2 * MENULINES_N + 4 * (MENULINES_N / 2) - 5
 
 MENUSTART	= $1e00	; start of menu in screen memory
+COLORSTART	= $9600	; start of menu in color memory
 MENUEND_P	= MENULINES_P * 16 + MENUSTART
 MENUEND_N	= MENULINES_N * 16 + MENUSTART
 
@@ -369,8 +370,8 @@ menu	;; no key pressed => go to the menu
 	lda #cBg
 	sta $900f		; black border and background
 	sta $9000		; non-interlaced screen mode
-	lda #$f0
-	sta $9005		; screen memory at $1e00, uppercase characters
+	lda #$f2
+	sta $9005		; screen memory at $1e00, lower case characters
 
 	;; detect PAL/NTSC
 	.(
@@ -609,10 +610,8 @@ noprev	cmp #$0d
 	jmp launch
 
 nogo	tax
-	asl
-	asl
-	asl
-	sta mbits	; 5 bits of character code
+	and #$3f	; mask the characters
+	sta mbits
 	cpx #$41
 	bcc noch
 	cpx #$5b
@@ -632,14 +631,14 @@ noch	cpx #$3
 	;; if at end, move to beginning
 lch	jsr next
 	bcs home
-	and #$f8
+	and #$3f
 	eor mbits
 	bne lch
 	beq bequpdate
 	;; upper-case character => move up until entry starts with char
 uch	jsr prev
 	bcs end
-	and #$f8
+	and #$3f
 	eor mbits
 	bne uch
 	beq bequpdate
@@ -681,7 +680,7 @@ display	ldy #0
 	lda #>MENUSTART
 	sty mout
 	sta mout+1
-	lda #>$9600
+	lda #>COLORSTART
 	sty cout
 	sta cout+1
 	.(			; rewind by half a page
@@ -739,7 +738,7 @@ done	.)
 	;; display a blank line, leave Y=0 and C=0, X unaffected, A trashed
 blankln	ldy #15
 	.(
-loop	lda #$20
+loop	lda #$20		; space
 	sta (mout),y
 	lda #cFg
 	sta (cout),y
@@ -760,48 +759,68 @@ loop	lda #$20
 done	rts
 	.)
 
-	;; display a menu entry, preserve X, assume Y=0, trash A, C=1 on EOF
-println	sec
-	rol
-	sta mbits
-	rol			; read the first bit of the first character
-	ldy #4			; 4 bits remaining of the first character
+;;; convert A from PETSCII to screen code using the following bijective mapping
+;;; [map spare PETSCII codes to otherwise unused screen codes]
+;;; $00-$1F	+128	$80	$80-$9F	ctrl
+;;; $20-$3F		$00	$20-$3F	numbers and punctuation
+;;; $40-$5F	-64	$C0	$00-$1F	characters
+;;; $60-$7F	+64	$40	$A0-$BF	capital characters (unused)
+;;; $80-$9F	+64	$40	$C0-$DF	shifted ctrl
+;;; $A0-$BF	-64	$C0	$60-$7F	graphics
+;;; $C0-$DF	-128	$80	$40-$5F	capital characters
+;;; $E0-$FF		$00	$E0-$FF	graphics (unused)
+pet2scr	cmp #$20
 	.(
-loop	asl mbits		; read a bit
-	bne gotbit
-	pha			; C=1 from mbits
-	jsr getbyt		; get a new byte
-	rol			; C=1 after getbyt
-	sta mbits
-	pla
-gotbit	rol
-	dey
-	bne loop
-	and #$1f		; mask 5 bits
-	tay
-	bne nospc
-	lda #$20		; zero is mapped to space
-	bne gotch		; branch always
-nospc	cpy #27			; 1..26 are A..Z
-	bcc gotchar
-	lda charmap-27,y	; map special characters
-gotchar	ldy #0
-gotch	sta (mout),y
+	bcs noctrl
+invert	eor #$80		; $00..$1f -> $80..$9f (ctrl characters)
+	rts
+noctrl	cmp #$40
+	bcc done		; $20..$3f -> $20..$3f (punctuation)
+	cmp #$60
+	bcc sub40		; $40..$5f -> $00..$1f (lower case)
+	cmp #$a0
+	bcs noalpha
+	adc #$40		; $60..$9f -> $a0..$df
+	rts
+noalpha	cmp #$e0
+	bcs done		; $e0..$ff -> $e0..$ff (graphics, unused)
+	cmp #$c0
+	bcs invert		; $c0..$df -> $40..$5f (upper case)
+sub40	sbc #$40-1
+done	rts
+	.)
+
+	;; display a menu entry, preserve X, assume Y=0, trash A, C=1 on EOF
+println	ldy #0
+	jsr pet2scr
+	sta (mout),y		; the first character is in A
+	.(
 	bit typefl
 	bmi notdir
-	lda #cFgD
+	lda #cFgD		; color of subdirectories
 	.byte $2c
-notdir	lda #cFg
+notdir	lda #cFg		; color of other entries
+	sta (cout),y		; set the color
+	sta tmpos
+loop	iny
+	sec
+	jsr getbyt
+	jsr pet2scr
+	sta (mout),y
+	lda tmpos
 	sta (cout),y
-	ldy #5			; get 5 bits for the next character
-	inc mout
-	inc cout
-	bne noadj
+	cpy #16			; 16 characters in directory entry
+	bcc loop
+	.)
+	lda mout
+	adc #16-1		; C=1
+	sta mout
+	sta cout
+	.(
+	bcc done
 	inc mout+1
 	inc cout+1
-noadj	lda #16-1		; 16 characters per line
-	bit mout
-	bne loop
+done	ldy #0
 	.)
 	;; go to next menu entry, set C=1 if there is none
 	;; preserve X and Y, A=first byte of encoded file name
@@ -810,9 +829,6 @@ next	jsr getbyt1
 	jsr getbyt
 	jsr getbyt
 	jmp prev2
-
-	;; map of non-alphabetic characters
-charmap	.byte ".", "'", "(", ")", "-"
 
 	;; go to previous menu entry, set C=1 if there is none
 	;; preserve X and Y, A=first byte of encoded file name
@@ -921,8 +937,8 @@ save4	cmp #2	; spend the rest of the cycles
 subdir	.(
 	asl
 	bcc nosubdir		; reserved directory entry type (00)
-	lda #15			; +1 (carry is set)
-	adc menupos
+	lda #DIRENTSIZE-1
+	adc menupos		; C=1
 	sta menupos
 	lda menupos+1
 	adc #0
@@ -1078,10 +1094,6 @@ loop	lda block_reset-1,x
 	stx repeat		; restore normal key repeat
 	rts
 
-;;; TODO
-; - dirent->prev < dirent || dirent->prev == 0x7fffff
-; - dirent->next > dirent
-
 ; Memory availability map (2 bytes for each 2..65536 bytes)
 ; - 2 bytes containing the length of the block (0..65534), minus 2
 ; - 65535=start of unallocated area
@@ -1106,8 +1118,8 @@ rootmenu
 	;;  There will be RAM at BLK5 in any case.
 	;; b21..b0: start address of next entry; or 0x3fffff=none
 	.byte $ff, $ff, $ff	; no next entry
-	;; 10 bytes: file name [ A-Z.'()-]{16} (in a 5-bit character set)
-	.byte $de, $c0, $00, $00, $00, $00, $00, $00, $00, $00 ; ".."
+	;; 16 bytes: file name (PETSCII)
+	.byte "..              "
 	;; this is a subdirectory: include link to the subdirectory
 	.word rootmenu-$a000	; start of "parent" directory, the root
 	.byte $00
@@ -1117,7 +1129,7 @@ menutxt
 	.byte $ff, $ff, $ff	; no previous entry; this is a BASIC program
 	.word menutxt2-$a000
 	.byte $c0
-	.byte $41, $58, $c7, $82, $ef, $93, $08, $00, $00, $00;file name
+	.byte "HOI MUALIMA     "
 	;; the compressed stream goes here
 	.byte $80, $03, $01, $10, $02, $08, $80, $00, $02, $00
 	.byte $4c, $14, $10, $d9, $32, $44, $90, $8b, $b4, $4f
@@ -1128,7 +1140,7 @@ menutxt2
 	.byte $80
 	.word menutxt3-$a000
 	.byte $c0
-	.byte $9d, $24, $98, $16, $60, $00, $00, $00, $00, $00 ; file name
+	.byte "ALAVIIVA        "
 	;; the compressed stream goes here
 	.byte $80, $01, $00, $a0, $04, $08, $80, $00, $00, $09, $a0, $13
 	.byte $f9, $04, $c3, $0f, $0b, $35, $e3, $b8, $3e, $41, $30, $4f
@@ -1139,14 +1151,16 @@ menutxt3
 	.byte $40		; directory
 	.word menutxt4-$a000
 	.byte 0
-	.byte $62, $67, $40, $00, $00, $00, $00, $00, $00, $00 ; file name
-	;; the compressed stream goes here
+	.byte "ALIHAKEMISTO    "
+	;; pointer to start of subdirectory
+	.word menutxt3-$a000
+	.byte 0
 menutxt4
 	.word menutxt3-$a000
 	.byte $40		; directory
 	.word menutxt5-$a000
 	.byte 0
-	.byte $42, $40, $76, $3c, $45, $00, $00, $00, $00, $00 ; file name
+	.byte "ÔOINEN HAKEMISTO"
 	;; pointer to start of subdirectory
 	.word submenu-$a000
 	.byte 0
@@ -1154,7 +1168,7 @@ menutxt5
 	.word menutxt4-$a000
 	.byte $c0		; BASIC program
 	.byte $ff, $ff, $ff	; no next entry, no mem expansion
-	.byte $62, $67, $40, $00, $00, $00, $00, $00, $00, $00 ; file name
+	.byte "ÈI GLOBE        "
 	;; the compressed stream goes here
 	.byte $80, $03, $01, $10, $02, $08, $80, $00, $02, $00
 	.byte $4c, $14, $10, $d9, $32, $44, $90, $8b, $b4, $4f
@@ -1162,7 +1176,7 @@ menutxt5
 
 submenu	.byte $ff, $ff, $7f	; no previous entry, this is a directory
 	.byte $ff, $ff, $ff	; no next entry
-	.byte $de, $c0, $00, $00, $00, $00, $00, $00, $00, $00 ; ".."
+	.byte "..              "
 	.word rootmenu-$a000
 	.byte $00
 #endif
