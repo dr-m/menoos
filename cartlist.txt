@@ -1,0 +1,204 @@
+"a world at war"	roms/8k/A World at War.prg
+"ae"			roms/16k/AE-6000.prg
+			roms/16k/AE-a000.prg
+"aggressor"		roms/8k/Aggressor.prg
+"alien"			roms/8k/Alien.prg
+"alien blitz"		roms/4k/Alien Blitz.prg
+"alien sidestep"	roms/4k/Alien Sidestep.prg
+"alphabet zoo"		roms/16k/Alphabet Zoo-6000.prg
+			roms/16k/Alphabet Zoo-a000.prg
+"amazing maze"		roms/4k/Amazing Maze.prg
+"amidar"		roms/8k/Amidar.prg
+"amok"			roms/4k/Amok!.prg
+"ape escape"		roms/8k/Ape Escape.prg
+"apple panic"		roms/8k/Apple Panic-6000.prg
+			roms/8k/Apple Panic-a000.prg
+"arachnoid"		roms/16k/Arachnoid-6000.prg
+			roms/16k/Arachnoid-a000.prg
+"arcadia"		roms/8k/Arcadia.prg
+"artillery duel"	roms/16k/Artillery Duel-6000.prg
+			roms/16k/Artillery Duel-a000.prg
+"astroblitz"		roms/4k/Astroblitz.PAL.prg
+"atlantis"		roms/4k/Atlantis.PAL.prg
+"attack of the mc"	roms/8k/Attack of the Mutant Camels.prg
+"avenger"		roms/8k/Avenger.prg
+"bandits"		roms/8k/Bandits.prg
+"battlezone"		roms/16k/Battlezone-6000.prg
+			roms/16k/Battlezone-a000.prg
+"bewitched"		roms/4k/Bewitched.prg
+"black hole"		roms/4k/Black Hole.PAL.prg
+"buck rogers"		roms/16k/Buck Rogers-6000.prg
+			roms/16k/Buck Rogers-a000.prg
+"bug crusher"		roms/4k/Bug Crusher.prg
+"cannonball blitz"	roms/16k/Cannonball Blitz-2000.prg
+			roms/16k/Cannonball Blitz-a000.prg
+"capture the flag"	roms/8k/Capture the Flag.prg
+"car race"		roms/8k/Car Race.prg
+"catch a snatch"	roms/8k/Catch a Snatch.prg
+"cave-in"		roms/8k/Cave-in.prg
+"centipede"		roms/16k/Centipede-2000.prg
+			roms/16k/Centipede-a000.prg
+"choplifter"		roms/8k/Choplifter.prg
+"cloudburst"		roms/4k/Cloudburst.prg
+"clowns"		roms/8k/Clowns.prg
+"clowns         p"	roms/8k/Clowns-paddle.prg
+"cn superkicks"		roms/8k/Chuck Norris Superkicks.prg
+"computer artist"	roms/4k/Commodore Artist.prg
+"computer war"		roms/8k/Computer War.prg
+"congo bongo"		roms/8k/Congo Bongo.prg
+"cosmic cruncher"	roms/8k/Cosmic Cruncher-fixed.prg
+"cosmic jailbreak"	roms/8k/Cosmic Jailbreak.prg
+"creepy corridors"	roms/8k/Creepy Corridors.prg
+"crossfire"		roms/8k/Crossfire.PAL.prg
+"cyclon"		roms/8k/Cyclon.prg
+"dancing bear"		roms/16k/Dancing Bear-2000.prg
+			roms/16k/Dancing Bear-a000.prg
+"deadly duck"		roms/8k/Deadly Duck.prg
+"deadly skies"		roms/4k/Deadly Skies.prg
+"defender"		roms/16k/Defender-6000.prg
+			roms/16k/Defender-a000.prg
+"demon attack"		roms/4k/Demon Attack.PAL.prg
+"dig dug"		roms/16k/Dig Dug-2000.prg
+			roms/16k/Dig Dug-a000.prg
+"donkey kong"		roms/16k/Donkey Kong-2000.prg
+			roms/16k/Donkey Kong-a000.prg
+"dot gobbler"		roms/4k/Dot Gobbler.prg
+"dragonfire"		roms/8k/Dragonfire.prg
+"e.t."			roms/8k/ET.prg
+"face maker"		roms/8k/Face Maker.prg
+"fast eddie"		roms/8k/Fast Eddie.prg
+"flipper"		roms/8k/Flipper-1.0.prg
+"fourth encounter"	roms/8k/Fourth Encounter.prg
+"frantic"		roms/8k/Frantic.prg
+"frogger"		roms/8k/Frogger.prg
+"fun with music"	roms/8k/Fun with Music.prg
+"galaxian"		roms/8k/Galaxian.prg
+"garden wars"		roms/8k/Garden Wars.prg
+"ghost manors"		roms/8k/Ghost Manors.prg
+"gold fever"		roms/4k/Gold Fever.prg
+"gorf"			roms/8k/Gorf.prg
+"gridrunner"		roms/4k/Gridrunner.prg
+"home babysitter"	roms/8k/Home Babysitter.prg
+"ifr (flight sim)"	roms/8k/IFR (Flight Simulator).prg
+"in the chips"		roms/16k/In the Chips-6000.prg
+			roms/16k/In the Chips-a000.prg
+"jawbreaker II"		roms/8k/Jawbreaker II.PAL.prg
+"jelly monsters"	roms/8k/Jelly Monsters-v2-fixed.prg
+"jungle hunt"		roms/16k/Jungle Hunt-6000.prg
+			roms/16k/Jungle Hunt-a000.prg
+"jupiter lander"	roms/8k/Jupiter Lander.prg
+"k-razy antiks"		roms/16k/K-Razy Antiks-6000.prg
+			roms/16k/K-Razy Antiks-a000.prg
+"k-star patrol"		roms/16k/K-Star Patrol-6000.prg
+			roms/16k/K-Star Patrol-a000.prg
+"kids on keys"		roms/8k/Kids on Keys.prg
+"kindercomp"		roms/16k/Kindercomp-6000.prg
+			roms/16k/Kindercomp-a000.prg
+"lode runner"		roms/16k/Lode Runner-6000.prg
+			roms/16k/Lode Runner-a000.prg
+"lunar leeper"		roms/16k/Lunar Leeper-2000.prg
+			roms/16k/Lunar Leeper-a000.prg
+"mastertype"		roms/16k/Mastertype-6000.prg
+			roms/16k/Mastertype-a000.prg
+"maze"			roms/8k/Maze.prg
+"medieval joust"	roms/8k/Medieval Joust.prg
+"menagerie"		roms/8k/Menagerie.prg
+"meteor run"		roms/8k/Meteor Run.prg
+"mine madness"		roms/8k/Mine Madness.prg
+"miner MMXLIX-er"	roms/8k/Miner 2049'er.prg
+"mole attack"		roms/8k/Mole Attack.prg
+"money wars"		roms/8k/Money Wars.prg
+"monster maze"		roms/8k/Monster Maze.prg
+"moon patrol"		roms/16k/Moon Patrol-6000.prg
+			roms/16k/Moon Patrol-a000.prg
+"mosquito infest."	roms/4k/Mosquito Infestation.prg
+"motocross racer"	roms/8k/Motocross Racer.prg
+"mountain king"		roms/16k/Mountain King-6000.prg
+			roms/16k/Mountain King-a000.prg
+"ms. pac-man"		roms/16k/Ms. Pac-Man-6000.prg
+			roms/16k/Ms. Pac-Man-a000.prg
+"music composer"	roms/8k/Vic Music Composer.prg
+"mutant herd"		roms/8k/Mutant Herd.prg
+"number nabber-sg"	roms/8k/Number Nabber & Shape Grabber.prg
+"omega race"		roms/8k/Omega Race.prg
+"outworld"		roms/8k/Outworld.prg
+"pac-man"		roms/8k/Pac-Man.prg
+"paratrooper"		roms/8k/Paratrooper.prg
+"pharaoh's curse"	roms/16k/Pharaoh's Curse-6000.prg
+			roms/16k/Pharaoh's Curse-a000.prg
+"pinball"		roms/16k/Pinball-6000.prg
+			roms/16k/Pinball-a000.prg
+"pinball II"		roms/16k/Pinball-2-6000.prg
+			roms/16k/Pinball-2-a000.prg
+"pipes"			roms/8k/Pipes.prg
+"poker"			roms/8k/Poker-2.prg
+"polaris"		roms/8k/Polaris.prg
+"pole position"		roms/16k/Pole Position-6000.prg
+			roms/16k/Pole Position-a000.prg
+"predator"		roms/8k/Predator.prg
+"princess'n frog"	roms/8k/Princess and Frog.prg
+"protector"		roms/8k/Protector.prg
+"q-bert"		roms/8k/Q-Bert.prg
+"quackers"		roms/8k/Quackers.prg
+"radar rat race"	roms/8k/Radar Rat Race.prg
+"raid on fort kn."	roms/8k/Raid on Fort Knox.prg
+"rat hotel"		roms/8k/Rat Hotel.prg
+"renaissance"		roms/8k/Renaissance.prg
+"river rescue"		roms/8k/River Rescue.prg
+"road race"		roms/8k/Road Race.prg
+"robin hood"		roms/8k/Robin Hood.prg
+"robot panic"		roms/8k/Robot Panic.prg
+"robotron"		roms/16k/Robotron-6000.prg
+			roms/16k/Robotron-a000.prg
+"sargon II chess"	roms/8k/Sargon II Chess.prg
+"satellite patrol"	roms/4k/Satellite Patrol.prg
+"sat'n meteorites"	roms/8k/Satellites and Meteorites.PAL.prg
+"scorpion"		roms/8k/Scorpion.prg
+"scramble"		roms/4k/Scram20.prg
+"sea wolf"		roms/8k/Sea Wolf.prg
+"seafox"		roms/16k/Seafox-6000.prg
+			roms/16k/Seafox-a000.prg
+"serpentine"		roms/8k/Serpentine.PAL.prg
+"shamus"		roms/8k/Shamus.prg
+"sir lancelot"		roms/8k/Sir Lancelot.prg
+"skibbereen"		roms/4k/Skibbereen.PAL.prg
+"skyblazer"		roms/16k/Skyblazer-6000.prg
+			roms/16k/Skyblazer-a000.prg
+"sky is falling p"	roms/8k/The Sky is Falling.prg
+"snake byte"		roms/4k/Snake Byte.prg
+"solar system"		roms/8k/Solar System.prg
+"space snake"		roms/8k/Space Snake.prg
+"speed-bingo math"	roms/8k/Speed Math & Bingo Math.prg
+"spiders of mars"	roms/8k/Spiders of Mars.prg
+"spike's peak"		roms/8k/Spike's Peak.prg
+"spills and fills"	roms/8k/Spills and Fills.prg
+"springer"		roms/16k/Springer-6000.prg
+			roms/16k/Springer-a000.prg
+"star battle"		roms/8k/Star Battle.prg
+"star post"		roms/8k/Star Post.prg
+"star trek-s.o.s."	roms/8k/Star Trek - S.O.S.prg
+"story machine"		roms/16k/Story Machine-6000.prg
+			roms/16k/Story Machine-a000.prg
+"sub chase"		roms/4k/Sub Chase.prg
+"sub commander"		roms/16k/Submarine Commander-6000.prg
+			roms/16k/Submarine Commander-a000.prg
+"super amok"		roms/8k/Super Amok.prg
+"super expander"3	roms/tools/4k/Super Expander.prg
+"super lander"		roms/8k/Vic Super Lander.prg
+"super slot"		roms/8k/Super Slot.prg
+"super smash    p"	roms/8k/Super Smash-2.prg
+"tank atak"		roms/8k/Tank Atak.prg
+"terraguard"		roms/4k/Terraguard.prg
+"thresold"		roms/8k/Threshold.prg
+"titan"			roms/8k/Titan.prg
+"tomarc barbarian"	roms/8k/Tomarc the Barbarian.prg
+"tooth invaders"	roms/8k/Tooth Invaders.prg
+"trashman"		roms/8k/Trashman.prg
+"turmoil"		roms/8k/Turmoil.prg
+"tutankhamon"		roms/8k/Tutankham.prg
+"type attack"		roms/8k/Type Attack.prg
+"typo"			roms/8k/Typo.prg
+"vicmon"		roms/tools/4k/Vicmon-2000.prg
+"video vermin"		roms/8k/Video Vermin.prg
+"videomania"		roms/4k/Videomania.prg
+"vis. solar syst."	roms/8k/Visible Solar System.prg
