@@ -159,6 +159,10 @@ static uint_fast16_t prgStart, prgEnd;
 static uint8_t prgData[65536];
 /** warp page of the program */
 static uint_fast8_t prgWarp;
+/** Flags for the "previous entry" pointer */
+static enum prevflags prgPrevFlags;
+/** Flags for the "next entry" pointer: type of memory expansion */
+static enum nextflags prgNextFlags;
 
 /** Close a menu entry (crunch the data)
  * @param ent	the menu item
@@ -195,6 +199,7 @@ closeEntry (struct menuent* ent)
 /** Add a file to a menu entry
  * @param name		name of the file
  * @param lineno	input line number for diagnostics
+ * @param flags		file flags
  * @param ent		the menu entry
  * @return		ent on success, NULL on failure
  */
@@ -237,15 +242,15 @@ addFile (const char* name,
     prgStart |= start[1] << 8;
 
     if (prgStart == 0x401)
-      prgFlags = m3k;
+      prgNextFlags = m3k;
     else if (prgStart == 0x1001)
-      prgFlags = m0k;
+      prgNextFlags = m0k;
     else if (prgStart == 0x1201)
-      prgFlags = m8k;
+      prgNextFlags = m8k;
     else if (!(prgStart & 0xfff) &&
 	     ((prgStart >= 0x2000 && prgStart < 0x8000) ||
 	      (prgStart >= 0xa000 && prgStart < 0xc000)))
-      prgFlags |= mCart;
+      prgPrevFlags |= mCartridge;
     else {
       fprintf (stderr, "%u: %s: unsupported start address 0x%04x\n",
 	       lineno, name, prgStart);
@@ -254,12 +259,13 @@ addFile (const char* name,
     }
 
     prgEnd = length + prgStart;
-    prgWarp = prgFlags & mCart && prgEnd < 0x8000
+    prgWarp = prgPrevFlags & mCartridge && prgEnd < 0x8000
       ? (prgEnd + 0xff) >> 8
       : 0x80;
     return ent;
   }
-  else if ((!start[0] && start[1] == 0xa0 && prgEnd == prgWarp << 8) ||
+  else if ((!start[0] && start[1] == (uint8_t) 0xa0 &&
+	    prgEnd == (uint_fast16_t) prgWarp << 8) ||
 	   prgEnd == (((uint_fast16_t) start[1] << 8) | start[0])) {
     /* subsequent file */
     prgEnd += length;
@@ -355,7 +361,8 @@ processFile (FILE* file)
 		   lineno, name);
 	  break;
 	case mPopulated:
-	  closeEntry (&menu);
+	  if (closeEntry (&menu))
+	    fprintf (stderr, "%u: no space left in menu\n", lineno);
 	  break;
 	}
 
@@ -364,9 +371,12 @@ processFile (FILE* file)
 
 	l = end + 1;
 	if (*l == '3')
-	  prgFlags = m3k, l++;
+	  prgNextFlags = m3k, l++;
 	else if (*l == '8')
-	  prgFlags = m8k, l++;
+	  prgNextFlags = m8k, l++;
+	else
+	  prgNextFlags = 0;
+	prgPrevFlags = 0;
 
 	if (isspace (*l))
 	  goto addFile;
@@ -384,7 +394,7 @@ processFile (FILE* file)
 	  fprintf (stderr, "%u: no menu specified\n", lineno);
 	  break;
 	case mPopulated:
-	  if (!addFile (l, lineno, &menu) || closeEntry (&menu))
+	  if (addFile (l, lineno, &menu) && !closeEntry (&menu))
 	    menuStatus = mClosed;
 	  else {
 	    fprintf (stderr, "%u: no space left in menu\n", lineno);
@@ -411,7 +421,7 @@ processFile (FILE* file)
   case mClosed:
     break;
   case mPopulated:
-    if (!closeEntry (&menu))
+    if (closeEntry (&menu))
       fprintf (stderr, "%u: no space left in menu\n", lineno);
     break;
   case mCreated:
