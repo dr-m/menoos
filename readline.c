@@ -4,13 +4,15 @@
 
 /** Read a line
  * @param file	the input stream
- * @return	a line of text (NULL on end of file)
+ * @return	a line of text (NULL on end of file or out of memory)
  */
 char*
 readline (FILE* file)
 {
   size_t length = 0;
   char* buf = malloc (BUFSIZ);
+  if (!buf)
+    return buf;
   while (fgets (buf + length, BUFSIZ, file)) {
     char* last = buf + length;
     while (*last) last++;
@@ -26,10 +28,9 @@ readline (FILE* file)
     }
   }
 
-  if (length)
-    return buf;
-  else {
+  if (!length) {
     free (buf);
-    return NULL;
+    buf = NULL;
   }
+  return buf;
 }
