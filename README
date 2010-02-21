@@ -14,17 +14,9 @@ Directory entry (16 bytes):
      11=no expansion
   - b21..b0: address within flash
 - 10 bytes: file name [ A-Z.'()-]{16} (in a 5-bit character set)
-- the "next entry" addresses grow monotonically
+- dirent->prev < dirent || dirent->prev == 0x7fffff
+- dirent->next > dirent
 
-Finding the first available block:
-  for (pos = start;; pos < end) {
-    if (pos->next == 0xffffff) {
-      if (pos[1].next == 0xffffff)
-        goto found;
-      pos++;
-    }
-    else if (pos->next < pos + 1)
-      goto error;
-    else 
-      pos = pos->next;
-  }
+Memory availability map (2 bytes for each 2..65536 bytes):
+- 2 bytes: length of the block (0..65534), minus 2
+- 65535=start of unallocated area
