@@ -2,21 +2,20 @@ Directory entry (16 bytes):
 - 3 bytes: link to previous directory entry (0xffffff=start of directory)
   - b23..b22: entry type
      00=reserved
-     01=directory (pointer to first entry follows)
+     01=BASIC program
      10=cartridge
-     11=BASIC program
+     11=subdirectory (pointer to first entry follows)
   - b21..b0: address within flash
 - 3 bytes: link to next directory entry (0xffffff=end of directory)
   - b23..b22: memory expansion needed
      00=reserved
      01=3k
      10=8k
-     11=no expansion
+     11=no expansion (or the entry is a subdirectory)
   - b21..b0: address within flash
 - 10 bytes: file name [ A-Z.'()-]{16} (in a 5-bit character set)
 - dirent->prev < dirent || dirent->prev == 0x7fffff
 - dirent->next > dirent
 
-Memory availability map (2 bytes for each 2..65536 bytes):
-- 2 bytes: length of the block (0..65534), minus 2
-- 65535=start of unallocated area
+For memory allocation, keep a singly linked list of free memory,
+terminated by $ffffff (all memory following the $ffffff is free).
