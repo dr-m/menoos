@@ -48,12 +48,11 @@ cfgreg	= $9801	; configuration register (default value $40)
 	;; b4 => 0=3k (RAM1-3), 1=8k (BLK1)
 	;; b3 == 1 => master RAM enable
 	;; b0 => A21
-cfg0k	= $60			; select 0k RAM
-cfg3k	= $68			; select 3k RAM
-cfg8k	= $78			; select 8k+ RAM
+cfg0k	= $40			; select 0k RAM
+cfg3k	= $48			; select 3k RAM
+cfg8k	= $58			; select 8k+ RAM
 cfgdef	= $40			; default configuration
 
-	.word $a000
 *	= $a000
 	.word reset		; RESET vector
 	.word reset		; NMI vector
@@ -1031,9 +1030,9 @@ use8k	lda #cfg8k
 	ldy block_reset_+1
 	lda #$1e	; A => screen at $1e00
 	ldx #$10	; X => BASIC at $1000
-	cpy #cfg0k	; cf. use0k
+	cpy #cfg0k+$20	; cf. use0k
 	beq lexp0k
-	cpy #cfg3k	; cf. use3k
+	cpy #cfg3k+$20	; cf. use3k
 	beq lexp3k
 	;; expanded 8k+
 	txa		; A => screen at $1000
@@ -1136,3 +1135,5 @@ submenu	.byte $ff, $ff, $7f	; no previous entry, this is a directory
 	.byte $de, $c0, $00, $00, $00, $00, $00, $00, $00, $00 ; ".."
 	.word rootmenu-$a000
 	.byte $00
+
+	.dsb $c000-*, $ff
