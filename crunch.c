@@ -20,7 +20,7 @@ static int maxGamma, escBits, escMask, extraLZPosBits, rleUsed;
 #define MAXLZLEN	(2<<maxGamma)
 #define MAXRLELEN	(((2<<maxGamma)-2)*256)	/* 0..126 -> 1..127 */
 
-static unsigned lrange, maxlzlen, maxrlelen;
+static int lrange, maxlzlen, maxrlelen;
 
 
 /** work area for output buffer and header */
@@ -270,7 +270,7 @@ LenLz (int lzlen, int lzpos)
 }
 
 static void
-OutputLz (int *esc, int lzlen, int lzpos, const uint8_t *data, int curpos)
+OutputLz (int *esc, int lzlen, int lzpos)
 {
   assert (lzlen >= 2 && lzlen <= maxlzlen);
   PutNBits ((*esc >> (8 - escBits)), escBits);	/* escBits>=0 */
@@ -288,7 +288,7 @@ OutputLz (int *esc, int lzlen, int lzpos, const uint8_t *data, int curpos)
 
 static unsigned short *rle, *elr, *lzlen, *lzpos;
 static int *length;
-static uint_fast16_t inlen;
+static int inlen;
 static const uint8_t *indata;
 static uint8_t *mode, *newesc;
 static unsigned short *backSkip;
@@ -1000,7 +1000,7 @@ PackLz77 (void)
 
       for (i = 0; i < lzlen[p]; i++)
 	length[p + i] = outPointer;
-      OutputLz (&escape, lzlen[p], lzpos[p], indata + p - lzpos[p], p);
+      OutputLz (&escape, lzlen[p], lzpos[p]);
       p += lzlen[p];
       break;
 
