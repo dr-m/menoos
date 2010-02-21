@@ -725,11 +725,13 @@ OptimizeLz (void)
     OptimizeLength (1);
 }
 
-/** Compress a block
+/** Compress a block.
+ * @param gap	Length until memory "gap", or 0 if no gap.
+ *		No back-references across the "gap" will be generated.
  * @return	the initial escape code
  */
 static int
-PackLz77 (void)
+PackLz77 (int gap)
 {
   int i, j, k, p;
   int escape, startEsc = -1;
@@ -820,7 +822,7 @@ PackLz77 (void)
 	because there can't be a longer match.
       */
       i = lastPair[(indata[p] << 8) | indata[p + 1]] - 1;
-      if (i >= 0 && i >= bot) {
+      if (i >= bot && (i >= gap || p + 1 < gap)) {
 	/* Got a 2-byte match at least */
 	maxval = 2;
 	maxpos = p - i;
@@ -841,7 +843,7 @@ PackLz77 (void)
 	*/
 
 	i = lastPair[(indata[p + (rlep - 1)] << 8) | indata[p + rlep]] - 1;
-	while (i >= bot) {
+	while (i >= bot && (i >= gap || p + rlep < gap)) {
 	  /* Equal number of A's ? */
 	  if (!(rlep - 1) || rle[i - (rlep - 1)] == rlep) {
 	    /* 'head' matches */
@@ -861,6 +863,10 @@ PackLz77 (void)
 	      j = 2;
 	      while (j < topindex && *a++ == *b++)
 		j++;
+
+	      /* Avoid crossing the gap by limiting the match length. */
+	      if (i < gap && p + rlep - 1 + j >= gap)
+		j = gap - p - rlep;
 
 	      if (j + rlep - 1 > maxval) {
 		int tmplen = j + rlep - 1, tmppos = p - i + rlep - 1;
@@ -1079,11 +1085,17 @@ crunch (uint_fast16_t start,
 {
   uint8_t* dest;
   int escape;
+  uint_fast16_t gap = (uint_fast16_t) warp << 8;
+
+  if (gap > start)
+    gap -= start;
+  else
+    gap = 0;
 
   InitPack ();
   indata = src;
   inlen = *size;
-  if ((escape = PackLz77 ()) == -1)
+  if ((escape = PackLz77 (gap)) == -1)
     return 0;
 
   memcpy (dest = outBuffer - rleUsed, rleValues + 1, rleUsed);
