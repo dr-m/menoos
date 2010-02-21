@@ -23,7 +23,8 @@
 ;;;     along with this program; if not, write to the Free Software
 ;;;     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 
-DIRENTSIZE	= 16+6	; size of a directory entry in bytes
+NAMEBYTES = 16			; 16 bytes per file name
+DIRENTSIZE	= 6+NAMEBYTES	; size of a directory entry in bytes
 cBg		= 8	; background colour
 cBgS		= $6e	; background for selected entry
 cFg		= 1	; foreground colour
@@ -74,7 +75,7 @@ putch	sta $aaaa	; ** parameter
 	inc OUTPOS+1	; ZP
 	pha
 OUTWARP = *+1
-	lda #0
+	lda #$aa	; ** parameter
 	eor OUTPOS+1
 	bne putch00
 	lda #$a0
@@ -288,20 +289,21 @@ VIA_RELOAD_TIME	= 2	; reloading a VIA timer takes 2 bus clock cycles
 TIMER_VALUE_P	= LINES_P * LINECYCLES_P - VIA_RELOAD_TIME
 TIMER_VALUE_N	= LINES_N * LINECYCLES_N - VIA_RELOAD_TIME
 
+MENUWIDTH	= 16	; number of characters per menu entry
 MENULINES_P	= 31	; number of menu entries on the screen, PAL
 MENULINES_N	= 29	; number of menu entries on the screen, NTSC
 RASTERLINE_P	= (FIRST_LINE + LINES_P) / 4 - 2 * MENULINES_P + 4 * (MENULINES_P / 2) - 5
 SCREENTOP_P	= (FIRST_LINE + LINES_P) / 4 - 2 * MENULINES_P
-SCREENLEFT_P	= (LAST_COLUMN_P + FIRST_COLUMN_P) / 2 - 16
+SCREENLEFT_P	= (LAST_COLUMN_P + FIRST_COLUMN_P) / 2 - MENUWIDTH
 
 SCREENTOP_N	= (FIRST_LINE + LINES_N) / 4 - 2 * MENULINES_N
-SCREENLEFT_N	= (LAST_COLUMN_N + FIRST_COLUMN_N) / 2 - 16
+SCREENLEFT_N	= (LAST_COLUMN_N + FIRST_COLUMN_N) / 2 - MENUWIDTH
 RASTERLINE_N	= (FIRST_LINE + LINES_N) / 4 - 2 * MENULINES_N + 4 * (MENULINES_N / 2) - 5
 
 MENUSTART	= $1e00	; start of menu in screen memory
 COLORSTART	= $9600	; start of menu in color memory
-MENUEND_P	= MENULINES_P * 16 + MENUSTART
-MENUEND_N	= MENULINES_N * 16 + MENUSTART
+MENUEND_P	= MENULINES_P * MENUWIDTH + MENUSTART
+MENUEND_N	= MENULINES_N * MENUWIDTH + MENUSTART
 
 bend	= $2d		; end of basic program text
 membot	= $282		; start page of BASIC RAM
@@ -748,7 +750,7 @@ loop	lda #$20		; space
 	iny
 	clc			; advance to next line
 	lda mout
-	adc #16
+	adc #MENUWIDTH
 	sta mout
 	sta cout
 	.(
@@ -809,11 +811,11 @@ loop	iny
 	sta (mout),y
 	lda tmpos
 	sta (cout),y
-	cpy #16			; 16 characters in directory entry
+	cpy #MENUWIDTH
 	bcc loop
 	.)
 	lda mout
-	adc #16-1		; C=1
+	adc #NAMEBYTES-1		; C=1
 	sta mout
 	sta cout
 	.(
@@ -977,7 +979,7 @@ loop	lda block_stack-1,x
 	;; Set the start address of the compressed data
 	.(
 	sec			; getbyt needs C=1
-	ldx #10
+	ldx #NAMEBYTES
 loop	jsr getbyt		; skip the rest of the encoded file name
 	dex
 	bne loop
@@ -1101,28 +1103,30 @@ loop	lda block_reset-1,x
 	.word firstfree-*-4
 #ifdef EMPTY
 rootmenu
-	;; 3 bytes: directory entry type + link to previous entry
-	;; b23..b22: type of directory entry
+#if 0
+	;; 3 bytes => directory entry type + link to previous entry
+	;; b23..b22 => type of directory entry
 	;;  00=reserved
 	;;  01=subdirectory (pointer to first entry follows)
 	;;  10=cartridge
 	;;  11=BASIC program
-	;; b21..b0: start address of previous entry; 0x3fffff=none
+	;; b21..b0 => start address of previous entry; 0x3fffff=none
 	.byte $ff, $ff, $7f	; no previous entry, this is a directory
-	;; 3 bytes: memory expansion type + link to next entry
-	;; b23..b22: type of memory expansion (ignored for subdirectories)
+	;; 3 bytes => memory expansion type + link to next entry
+	;; b23..b22 => type of memory expansion (ignored for subdirectories)
 	;;  00=reserved
 	;;  01=3k
 	;;  10=24k
 	;;  11=no expansion (or the entry is a subdirectory)
 	;;  There will be RAM at BLK5 in any case.
-	;; b21..b0: start address of next entry; or 0x3fffff=none
+	;; b21..b0 => start address of next entry; or 0x3fffff=none
 	.byte $ff, $ff, $ff	; no next entry
-	;; 16 bytes: file name (PETSCII)
+	;; NAMEBYTES => file name (PETSCII)
 	.byte "..              "
-	;; this is a subdirectory: include link to the subdirectory
+	;; this is a subdirectory => include link to the subdirectory
 	.word rootmenu-$a000	; start of "parent" directory, the root
 	.byte $00
+#endif
 #else
 rootmenu
 menutxt
