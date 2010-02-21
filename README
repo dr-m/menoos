@@ -1,0 +1,30 @@
+Directory entry (16 bytes):
+- 3 bytes: link to previous directory entry (0xffffff=start of directory)
+  - b23..b22: entry type
+     00=reserved
+     01=directory (pointer to first entry follows)
+     10=cartridge
+     11=BASIC program
+  - b21..b0: address within flash
+- 3 bytes: link to next directory entry (0xffffff=end of directory)
+  - b23..b22: memory expansion needed
+     00=reserved
+     01=3k
+     10=8k
+     11=no expansion
+  - b21..b0: address within flash
+- 10 bytes: file name [ A-Z.'()-]{16} (in a 5-bit character set)
+- the "next entry" addresses grow monotonically
+
+Finding the first available block:
+  for (pos = start;; pos < end) {
+    if (pos->next == 0xffffff) {
+      if (pos[1].next == 0xffffff)
+        goto found;
+      pos++;
+    }
+    else if (pos->next < pos + 1)
+      goto error;
+    else 
+      pos = pos->next;
+  }
