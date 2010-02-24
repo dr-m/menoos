@@ -354,7 +354,7 @@ mode	= $291		; upper/lower case change by shift+c= ($80=disabled)
 
 
 warmstt	= $c7ae		; BASIC warm start
-creset	= $fd2f		; continue the normal reset routine
+creset	= $fd32		; continue the normal reset routine
 
 ;;; NMI handler
 nmi
@@ -718,8 +718,11 @@ boot_k	;; select the memory configuration in Y (for disabling I/O)
 	tya
 	and #$7f		; mask out the I/O disable bit
 	tay
+	lda #$20
+	sta $c2			; end of RAM, normally at $2000
 	lda #$1e		; A => screen at $1e00
 	ldx #$10		; X => BASIC at $1000
+	stx $97			; start of RAM, normally at $1000
 	cpy #cfg0k		; cf. boot0k
 	beq bexp0k
 	cpy #cfg3k		; cf. boot3k
@@ -728,9 +731,11 @@ boot_k	;; select the memory configuration in Y (for disabling I/O)
 	txa			; A => screen at $1000
 	ldx #$12		; X => BASIC at $1200
 	ldy #$80		; Y => BASIC ends at $8000
+	sty $c2			; end of RAM at $8000
 	bne bptrset		; branch always
 bexp3k	;; expanded 3k
 	ldx #$04		; X => BASIC at $0400
+	stx $97			; start of RAM at $0400
 bexp0k	tay			; Y => BASIC ends at $1e00
 bptrset	sta screen
 	stx membot
@@ -1144,20 +1149,25 @@ use8k	lda #cfg8k
 	tya
 	and #$7f		; mask out the I/O disable bit
 	tay
-	lda #$1e	; A => screen at $1e00
-	ldx #$10	; X => BASIC at $1000
+	lda #$20
+	sta $c2			; end of RAM, normally at $2000
+	lda #$1e		; A => screen at $1e00
+	ldx #$10		; X => BASIC at $1000
+	stx $97			; start of RAM, normally at $1000
 	cpy #cfg0k
 	beq lexp0k
 	cpy #cfg3k
 	beq lexp3k
 	;; expanded 8k+
-	txa		; A => screen at $1000
-	ldx #$12	; X => BASIC at $1200
-	ldy #$80	; Y => BASIC ends at $8000
-	bne lptrset	; branch always
+	txa			; A => screen at $1000
+	ldx #$12		; X => BASIC at $1200
+	ldy #$80		; Y => BASIC ends at $8000
+	sty $c2			; end of RAM at $8000
+	bne lptrset		; branch always
 lexp3k	;; expanded 3k
-	ldx #$04	; X => BASIC at $0400
-lexp0k	tay		; Y => BASIC ends at $1e00
+	ldx #$04		; X => BASIC at $0400
+	stx $97			; start of RAM at $0400
+lexp0k	tay			; Y => BASIC ends at $1e00
 lptrset	sta screen
 	stx membot
 	sty memtop
@@ -1176,6 +1186,17 @@ lptrset	sta screen
 	lda #>warmstt
 ijmp	stx block_reset_end-2
 	sta block_reset_end-1
+	lda #$3c	; initialize the cassette buffer pointer
+	sta $b2
+	lda #$3
+	sta $b3
+	.(
+	lda #0
+	tax
+clear	sta $200,x
+	inx
+	bpl clear
+	.)
 invoke	jmp block_reset_
 
 	;; copy the RESET code and restore normal key repeat
