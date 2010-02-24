@@ -1132,12 +1132,10 @@ use3k	lda #cfg3k
 	.byte $2c
 use8k	lda #cfg8k
 	sta INCFG1
-	and #$ff-$20
-	sta INCFG		; select Flash ROM at BLK5
 	ldx INBANK
 	jsr decrunch
 	lda OUTPOS
-	sta bend	; copy the end address
+	sta bend		; copy the end address
 	lda OUTPOS+1
 	sta bend+1
 	plp			; C=1 if BASIC program, C=0 if cartridge
