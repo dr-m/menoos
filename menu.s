@@ -305,11 +305,11 @@ block_temp_end
 
 ;;; Trampoline code for starting the decompressed program
 block_reset
-*	= $f8
+*	= $100
 block_reset_
-	lda #cfgdef	; this is a parameter
-	sta cfgreg	; change the memory configuration
-	jmp $fd22	; jump to the RESET routine (may be modified)
+	lda #cfgdef		; parameter
+	sta cfgreg		; change the memory configuration
+	rti
 block_reset_end
 *	= block_reset_end - block_reset_ + block_reset
 
@@ -354,6 +354,7 @@ mode	= $291		; upper/lower case change by shift+c= ($80=disabled)
 
 
 warmstt	= $c7ae		; BASIC warm start
+oreset	= $fd22		; original reset routine
 creset	= $fd32		; continue the normal reset routine
 
 ;;; NMI handler
@@ -714,8 +715,12 @@ boot_k	;; select the memory configuration in Y (for disabling I/O)
 	sei
 	jsr cpreset
 	stx $9002		; blank the screen (zero columns)
-	sty block_reset_+1
-	tya
+	lda #>creset
+	pha
+	lda #<creset
+	pha			; jump address
+	lda #4
+	pha			; Interrupt flag set, others clear
 	and #$7f		; mask out the I/O disable bit
 	tay
 	lda #$20
@@ -740,9 +745,7 @@ bexp0k	tay			; Y => BASIC ends at $1e00
 bptrset	sta screen
 	stx membot
 	sty memtop
-	ldx #<creset
-	lda #>creset
-	jmp ijmp
+	jmp block_reset_
 
 	;; display the menu, centered at the current entry (menupos)
 display	ldy #0
@@ -1143,10 +1146,16 @@ use8k	lda #cfg8k
 	ora INCFG1		; disable the I/O register on Shift+RETURN
 	tay
 	jsr cpreset		; copy the trampoline code for starting
-	sty block_reset_+1
-	bcc invoke		; C=1 if BASIC program, C=0 if cartridge
+	bcs ibasic		; C=1 if BASIC program, C=0 if cartridge
+	;; auto-start cartridge => jump to the normal RESET routine
+	lda #>oreset
+	pha
+	lda #<oreset
+	pha			; start address
+	lda #4			; Interrupt flag set, others clear
+	bcc invoke		; branch always
 	;; not an auto-start cartridge
-	tya
+ibasic	tya
 	and #$7f		; mask out the I/O disable bit
 	tay
 	lda #$20
@@ -1172,42 +1181,54 @@ lptrset	sta screen
 	stx membot
 	sty memtop
 
-	jsr $ff8a	; initialize the KERNAL jump vectors
-	jsr $fdf9	; initialize the I/O chips
-	jsr $e518	; initialize the screen
-	cli
-	jsr $e45b	; initialize jump vectors for BASIC
-	jsr $e3a4	; initialize zero page for BASIC
+	jsr $ff8a		; initialize the KERNAL jump vectors
+	jsr $fdf9		; initialize the I/O chips
+	jsr $e518		; initialize the screen
+	jsr $e45b		; initialize jump vectors for BASIC
+	jsr $e3a4		; initialize zero page for BASIC
 	lda $2b
 	ldy $2c
-	jsr $c408	; check memory overlap
-	jsr $c659	; CLR
-	ldx #<warmstt
-	lda #>warmstt
-ijmp	stx block_reset_end-2
-	sta block_reset_end-1
-	lda #$3c	; initialize the cassette buffer pointer
-	sta $b2
-	lda #$3
-	sta $b3
-	.(
-	lda #0
-	tax
-clear	sta $200,x
-	inx
-	bpl clear
-	.)
-invoke	jmp block_reset_
+	jsr $c408		; check memory overlap
+	jsr $c659		; CLR
 
-	;; copy the RESET code and restore normal key repeat
-cpreset	ldx #block_reset_end-block_reset_
+	lda #>warmstt
+	pha
+	lda #<warmstt
+	pha			; start address
+	lda #0			; all flags clear
+invoke	pha			; status register
+	jmp block_reset_
+
+	;; clear the low RAM, copy the RESET code, setting Y to cfgreg,
+	;; restore normal key repeat and set the cassette buffer pointer
+cpreset	tsx
+	lda #0
+	sta repeat		; restore normal key repeat
+	.(
+loop	dex
+	sta $100,x		; clear the stack
+	bne loop
+	.)
+
+	.(
+loop	sta $200,x		; clear $200 to $27f
+	inx
+	bpl loop
+	.)
+
+	lda #<$33c		; initialize the cassette buffer pointer
+	sta $b2
+	lda #>$33c
+	sta $b3
+
+	ldx #block_reset_end-block_reset_
 	.(
 loop	lda block_reset-1,x
-	sta block_reset_-1,x
+	sta !block_reset_-1,x	; prohibit zero page addressing
 	dex
 	bne loop
 	.)
-	stx repeat		; restore normal key repeat
+	sty block_reset_+1	; set the configuration register
 	rts
 
 ;	.dsb $c000-*, $ff
