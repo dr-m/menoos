@@ -1229,7 +1229,7 @@ loop	lda block_reset-1,x
 	sty block_reset_+1	; set the configuration register
 	rts
 
-;	.dsb $c000-*, $ff
+	.dsb $c000-*, $ff
 image_end
 ; Singly linked list of free memory, terminated by $ffffff
 ; (meaning that all memory following the $ffffff is free)
