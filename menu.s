@@ -365,6 +365,7 @@ nmi
 	jsr resetmem
 	beq menu		; branch always
 resetmem
+	cld
 	lda #$7f
 	sta $913d		; disable VIA interrupts
 	sta $913e		; acknowledge VIA interrupts
