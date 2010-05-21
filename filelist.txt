@@ -53,7 +53,8 @@
 "Buck Rogers"		vic20/roms/16k/Buck Rogers-6000.prg
 			vic20/roms/16k/Buck Rogers-a000.prg
 "Bug Crusher"		vic20/roms/4k/Bug Crusher.prg
-"Cannonball Blitz"	vic20/roms/16k/Cannonball Blitz-2000.prg
+# the 4k ROM really starts at 3000 instead of 2000
+"Cannonball Blitz"	vic20/roms/16k/Cannonball Blitz-3000.prg
 			vic20/roms/16k/Cannonball Blitz-a000.prg
 "Capture the Flag"	vic20/roms/8k/Capture the Flag.prg
 "Catch a Snatch"	vic20/roms/8k/Catch a Snatch.prg
