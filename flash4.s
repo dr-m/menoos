@@ -208,9 +208,8 @@ ppoll	lda f000		; poll the operation status
 	bne verror
 progok	dec size		; all bytes programmed?
 	bne progn
-	lda size+1
-	beq op_complete
 	dec size+1
+	beq op_complete
 progn	inc pout		; increment the address, wrap if necessary
 	bne prog
 	inc pout+1
@@ -395,6 +394,6 @@ ops
 ;	.byte 3			; write data
 ;	.word image_end-image_start
 ;	.byte 0, 0, 0		; at this address (little endian)
-;#include "menu6.s"		; the data (defines image_start and image_end)
+;#include "menu.s"		; the data (defines image_start and image_end)
 
 	.byte 0			; end of operations
