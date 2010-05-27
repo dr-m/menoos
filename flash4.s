@@ -97,11 +97,9 @@ dev_ok
 	sta pin+1
 	ldx #0
 	lda (pin,x)		; read the first opcode without preincrement
-	beq exit
 	jsr op_do
 oploop	ldx #0
 	jsr incpinr
-	beq exit		; the operation list is terminated by a 0 byte
 	jsr op_do
 	jmp oploop
 	;; read the next byte at the input position (.X must be 0)
@@ -114,26 +112,30 @@ incpinr	inc pin
 readpin	lda (pin,x)
 	rts
 	;; execute the operation in .A
-op_do
-	cmp #1
-	bne op_no1
-	jmp erase		; 1 => erase chip
-op_no1	cmp #2
-	bne op_no2
-	jmp erase_blk		; 2 => erase block
-op_no2	cmp #3
-	bne op_no3
-	jmp program		; 3 => program
-op_no3
-	pha			; operation code out of bounds
-	printmsg(unknown_op)
-	pla
-	jsr hex2
-	printmsg(unknown_op_at)
+op_do	pha
 	lda pin+1
 	jsr hex2
 	lda pin
 	jsr hex2
+	lda #$20
+	jsr chrout
+	pla
+	pha
+	jsr hex2
+	lda #$20
+	jsr chrout
+	pla
+	cmp #(ops-optab)/2
+	bcs op_unknown
+	asl
+	tax
+	lda optab+1,x
+	pha
+	lda optab,x
+	pha
+	rts
+op_unknown
+	printmsg(unknown_op)
 	pla			; discard the return address
 	pla			; (return to caller's caller)
 error_println_exit
@@ -186,7 +188,15 @@ program	ldx #0
 	jsr printaddr
 	printmsg(programming_size_end)
 	ldx #0
-prog	jsr incpinr
+prog	clc
+	lda size		; all bytes programmed?
+	sbc #0
+	sta size
+	lda size+1
+	sbc #0
+	sta size+1
+	bcc op_complete
+	jsr incpinr
 	tay
 	eor (pout,x)
 	beq progok		; already programmed (skip)
@@ -206,11 +216,7 @@ ppoll	lda f000		; poll the operation status
 	tya
 	cmp (pout,x)		; verify the data
 	bne verror
-progok	dec size		; all bytes programmed?
-	bne progn
-	dec size+1
-	beq op_complete
-progn	inc pout		; increment the address, wrap if necessary
+progok	inc pout		; increment the address, wrap if necessary
 	bne prog
 	inc pout+1
 	bit pout+1
@@ -220,7 +226,10 @@ progn	inc pout		; increment the address, wrap if necessary
 	inc bankrg
 	bne prog
 	inc cfgrg
-	bne prog		; branch always
+	bvs prog		; branch always
+op_all_complete
+	pla			; discard the return address
+	pla			; (return to caller's caller)
 op_complete
 	setcolor(cOK)
 	printmsg_rts(operation_complete)
@@ -354,17 +363,15 @@ mfr_mismatch
 dev_mismatch
 	.byte "EXPECTED DEVICE", 13, "ID 41, GOT ", 0
 unknown_op
-	.byte "UNKNOWN OP ", 0
-unknown_op_at
-	.byte " AT ", 0
+	.byte 28, "UNKNOWN OP", 5, 0
 input_overflow
 	.byte "INPUT BUFFER OVERFLOW", 13, 0
 erase_sec_in_progress
-	.byte "ERASING SEC ", 0
+	.byte "ERASE SEC ", 0
 erase_sec_in_progress_at
 	.byte 13, "AT ", 0
 erase_in_progress
-	.byte "ERASING CHIP"
+	.byte "ERASE"
 erase_in_progress2
 	.byte ": ", 0
 operation_complete
@@ -372,9 +379,9 @@ operation_complete
 erase_failure
 	.byte 28, "FAILED", 5, 13, "FIRST CELL IS ", 0
 programming
-	.byte "WRITING ", 0
+	.byte "WRITE ", 0
 programming_size
-	.byte " BYTES", 13, "TO ", 0
+	.byte 13, "BYTES TO ", 0
 programming_size_end
 	.byte ": ", 0
 verify_failure
@@ -384,6 +391,8 @@ verify_failure_wrote
 verify_failure_read
 	.byte " READ: ", 0
 
+	;; jump table of operation codes
+optab	.word op_all_complete-1, erase-1, erase_blk-1, program-1
 	;; operations to be performed (terminated by 0)
 ops
 ;	.byte 1			; erase chip
@@ -395,5 +404,4 @@ ops
 ;	.word image_end-image_start
 ;	.byte 0, 0, 0		; at this address (little endian)
 ;#include "menu.s"		; the data (defines image_start and image_end)
-
 	.byte 0			; end of operations
