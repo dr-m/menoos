@@ -67,7 +67,7 @@ freevec				; pointer to freemem, a singly linked list
 				; (meaning that all memory following the
 				; $ffffff is free)
 	.byte 0, 0, 1		; Exclude the first 64k for the menu software,
-				; so that it can be update witout rewriting
+				; so that it can be update without rewriting
 				; the menu items.
 ;	.word freemem-$a000
 ;	.byte 0
@@ -722,6 +722,7 @@ boot_k	;; select the memory configuration in Y (for disabling I/O)
 	pha			; jump address
 	lda #4
 	pha			; Interrupt flag set, others clear
+	tya
 	and #$7f		; mask out the I/O disable bit
 	tay
 	lda #$20
@@ -1230,7 +1231,7 @@ loop	lda block_reset-1,x
 	sty block_reset_+1	; set the configuration register
 	rts
 
-	.dsb $c000-*, $ff
+;	.dsb $c000-*, $ff
 image_end
 ; Singly linked list of free memory, terminated by $ffffff
 ; (meaning that all memory following the $ffffff is free)
