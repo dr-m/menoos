@@ -187,16 +187,15 @@ program	ldx #0
 	printmsg(programming_size)
 	jsr printaddr
 	printmsg(programming_size_end)
+	inc size
+	inc size+1
 	ldx #0
 prog	clc
-	lda size		; all bytes programmed?
-	sbc #0
-	sta size
-	lda size+1
-	sbc #0
-	sta size+1
-	bcc op_complete
-	jsr incpinr
+	dec size		; all bytes programmed?
+	bne progn
+	dec size+1
+	beq op_complete
+progn	jsr incpinr
 	tay
 	eor (pout,x)
 	beq progok		; already programmed (skip)
@@ -381,7 +380,7 @@ erase_failure
 programming
 	.byte "WRITE ", 0
 programming_size
-	.byte 13, "BYTES TO ", 0
+	.byte " B", 13, "TO ", 0
 programming_size_end
 	.byte ": ", 0
 verify_failure
