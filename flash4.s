@@ -5,7 +5,7 @@ cfgrg	= $9801			; configuration register (default value $40)
 	;; b6 == 1 => ROM write protect (default)
 	;; b5 == 1 => RAM at BLK5 (instead of ROM)
 	;; b4 => 0=3k (RAM1-3), 1=8k (BLK1)
-	;; b3 == 1 => master RAM enable
+	;; b3 == 1 => master RAM enable (BLK2,BLK3 is always enabled)
 	;; b2,b1 == 0 on read ("inc cfgrg" assumes b2==0)
 	;; b0 => A21
 
