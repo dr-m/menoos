@@ -49,11 +49,11 @@ cfgreg	= $9801	; configuration register (default value $40)
 	;; b6 == 1 => BLK5 write protect (default)
 	;; b5 == 1 => RAM at BLK5 (instead of ROM)
 	;; b4 => 0=3k (RAM1-3), 1=8k (BLK1)
-	;; b3 == 1 => master RAM enable
+	;; b3 == 1 => master RAM enable (BLK2,BLK3 is always enabled)
 	;; b0 => A21
-cfg0k	= $20			; select 0k RAM
-cfg3k	= $28			; select 3k RAM
-cfg8k	= $38			; select 8k+ RAM
+cfg0k	= $60			; select 0k RAM
+cfg3k	= $68			; select 3k RAM
+cfg8k	= $78			; select 8k+ RAM
 bankdef	= $00			; default Flash ROM bank
 cfgdef	= $40			; default configuration
 
