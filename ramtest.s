@@ -24,6 +24,10 @@ cfg8k	= $78			; select 8k+ RAM
 bankdef	= $00			; default Flash ROM bank
 cfgdef	= $40			; default configuration
 
+strout	= $cb1e			; output a NUL-terminated string
+chrout	= $ffd2			; output a character
+#define printmsg(x) lda#<x:ldy#>x:jsr strout
+
 ram123	= $0400			; 3k RAM
 blk1	= $2000			; 8k RAM
 blk23	= $4000			; 16k RAM, always enabled
@@ -89,9 +93,21 @@ cmphi2	= *+2
 	and #$f
 	bne cmploop
 	beq exit
-strout	= $cb1e			; output a NUL-terminated string
-#define printmsg(x) lda#<x:ldy#>x:jsr strout
-cmpfail	printmsg(ram123_fail)
+cmpfail	tya
+	pha
+	lda cmphi1
+	lsr
+	lsr
+	clc
+	adc #$30
+	sta ram123_fail1
+	printmsg(ram123_fail)
+	lda cmphi1
+	jsr hex2
+	pla
+	jsr hex2
+	lda #$0d
+	jsr chrout
 	;; TODO => verify at random addresses
 	;;; TODO => random number generation, bank selection, pattern address calculation, verify multiple sequential addresses if feasible
 exit
@@ -100,6 +116,26 @@ defcfg	= *+1
 	sta cfgreg
 	cli
 	rts
+
+	;; print two hexadecimal digits in .A
+hex2
+	tax
+	lsr
+	lsr
+	lsr
+	lsr
+	jsr hex1
+	txa
+	;; print one hexadecimal digit in .A
+hex1
+	and #$f
+	ora #$30
+	cmp #$3a
+	bcc doprint
+	adc #$41-$3a-1
+doprint
+	jmp chrout
+
 ;; 127 bytes of test data
 pattern	.byte $01,$02,$03,$04,$05,$06,$07,$08,$09,$0a,$0b,$0c,$0d,$0e,$0f,$10
 	.byte $aa,$55,$cc,$33,$11,$22,$44,$88,$33,$66,$cc,$99,$00,$ff,$c3,$3c
@@ -110,4 +146,5 @@ pattern	.byte $01,$02,$03,$04,$05,$06,$07,$08,$09,$0a,$0b,$0c,$0d,$0e,$0f,$10
 	.byte $b1,$40,$23,$a2,$85,$74,$97,$66,$a9,$38,$db,$4c,$cd,$35,$df,$2e
 	.byte $ef,$df,$cf,$bf,$af,$9f,$8f,$7f,$6f,$5f,$4f,$3f,$2f,$1f,$0f
 ram123_fail
-	.byte "RAM123<>BLK1", 0
+ram123_fail1 = *+3
+	.byte "RAM1<>BLK1 AT ", 0
