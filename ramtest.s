@@ -1,3 +1,28 @@
+;;; @file ramtest.s
+;;; RAM test for the Vic Wooden Flash Plugin
+;;; @author Marko Mäkelä (marko.makela@iki.fi)
+
+;;; This file can be compiled with xa
+;;; (Cross-Assembler 65xx V2.1.4h 12dec1998 (c) 1989-98 by A.Fachat)
+;;; or xa (xa65) v2.3.5
+;;; Written by Andre Fachat, Jolse Maginnis, David Weinehall and Cameron Kaiser
+
+;;; Copyright © 2010 Marko Mäkelä (marko.makela@iki.fi)
+;;;
+;;;     This program is free software; you can redistribute it and/or modify
+;;;     it under the terms of the GNU General Public License as published by
+;;;     the Free Software Foundation; either version 2 of the License, or
+;;;     (at your option) any later version.
+;;;
+;;;     This program is distributed in the hope that it will be useful,
+;;;     but WITHOUT ANY WARRANTY; without even the implied warranty of
+;;;     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;;;     GNU General Public License for more details.
+;;;
+;;;     You should have received a copy of the GNU General Public License
+;;;     along with this program; if not, write to the Free Software
+;;;     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+
 	.word $1001
 	*=$1001
 prg	.word nextln
@@ -10,7 +35,6 @@ prg	.word nextln
 	.byte 0
 nextln	.word 0
 
-bankreg	= $9800	; ROM bank switching register (A20..A13, default value $00)
 cfgreg	= $9801	; configuration register (default value $40)
 	;; b7 == 1 => I/O2 disabled until RESET
 	;; b6 == 1 => BLK5 write protect (default)
@@ -18,10 +42,8 @@ cfgreg	= $9801	; configuration register (default value $40)
 	;; b4 => 0=3k (RAM1-3), 1=8k (BLK1)
 	;; b3 == 1 => master RAM enable (BLK2,BLK3 is always enabled)
 	;; b0 => A21
-cfg0k	= $60			; select 0k RAM
-cfg3k	= $68			; select 3k RAM
-cfg8k	= $78			; select 8k+ RAM
-bankdef	= $00			; default Flash ROM bank
+cfg3k	= $28			; select 3k RAM
+cfg8k	= $38			; select 8k+ RAM
 cfgdef	= $40			; default configuration
 
 strout	= $cb1e			; output a NUL-terminated string
