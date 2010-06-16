@@ -33,6 +33,8 @@ blk1	= $2000			; 8k RAM
 blk23	= $4000			; 16k RAM, always enabled
 blk5	= $a000			; 8k RAM or ROM
 
+cnt	= $fb			; loop counter
+rng	= $fc			; random number generator
 dst	= $fd
 
 start	sei
@@ -45,6 +47,7 @@ start	sei
 	ldy #0
 	sty dst
 	sta dst+1
+	sta rng			; nonzero initial value for the pseudo rng
 copy1	ldx #1
 copy	lda pattern-1,x
 	sta (dst),y
@@ -92,7 +95,7 @@ cmphi2	= *+2
 	lda cmphi1
 	and #$f
 	bne cmploop
-	beq exit
+	beq ram123_ok
 cmpfail	tya
 	pha
 	lda cmphi1
@@ -105,11 +108,48 @@ cmpfail	tya
 	lda cmphi1
 	jsr hex2
 	pla
+hex2_exit
 	jsr hex2
 	lda #$0d
 	jsr chrout
-	;; TODO => verify at random addresses
-	;;; TODO => random number generation, bank selection, pattern address calculation, verify multiple sequential addresses if feasible
+	jmp exit
+ram_fail
+	sty dst
+	printmsg(blk_fail)
+	lda dst+1
+	jsr hex2
+	lda dst
+	jmp hex2_exit
+ram123_ok
+	;; verify BLK2, BLK3 at random addresses
+	ldx #0
+	stx cnt			; 256*256 rounds
+blk23_l	jsr random
+	sta dst
+	pha
+	jsr random
+	and #$3f
+	pha
+	clc
+	adc #>(blk23-blk1)
+	sta dst+1
+	jsr div16_127
+	tay			; address % 127
+	pla
+	ora #$40		; BLK2 base address
+	sta dst+1
+	pla
+	sta dst
+	lda pattern,y
+	ldy #0
+	eor (dst),y
+	bne ram_fail
+	dex
+	bne blk23_l
+	dec cnt
+	bne blk23_l
+	;; TODO => verify BLK1, BLK5 at random addresses
+	printmsg(ram_ok)
 exit
 defcfg	= *+1
 	lda #cfgdef
@@ -135,6 +175,35 @@ hex1
 	adc #$41-$3a-1
 doprint
 	jmp chrout
+	;; generate an 8-bit random number in .A
+random
+	lsr rng
+	lda rng
+	bcc rng_done
+	eor #$e7		; X^8 + X^7 + X^6 + X^5 + X^2 + X + 1
+	sta rng
+rng_done
+	rts
+
+	;; 16-bit division by 127
+	;; .A = dst % 127
+	;; .Y = 0
+	;; dst /= 127
+div16_127
+	ldy #17			; n_bits+1
+	lda #0			; remainder
+	beq div16_127_ep	; entry point (branch always)
+div16_127_loop
+	rol
+	cmp #127
+	bcc div16_127_ep	; remainder > divisor?
+	sbc #127		; yes, subtract the divisor
+div16_127_ep			; shift the quotient
+	rol dst
+	rol dst+1
+	dey
+	bne div16_127_loop
+	rts
 
 ;; 127 bytes of test data
 pattern	.byte $01,$02,$03,$04,$05,$06,$07,$08,$09,$0a,$0b,$0c,$0d,$0e,$0f,$10
@@ -148,3 +217,7 @@ pattern	.byte $01,$02,$03,$04,$05,$06,$07,$08,$09,$0a,$0b,$0c,$0d,$0e,$0f,$10
 ram123_fail
 ram123_fail1 = *+3
 	.byte "RAM1<>BLK1 AT ", 0
+blk_fail
+	.byte "BLK MISMATCH AT ", 0
+ram_ok
+	.byte "MEMORY OK", 13, 0
