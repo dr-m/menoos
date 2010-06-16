@@ -169,7 +169,6 @@ hex2_exit
 	jsr chrout
 	jmp exit
 ram_fail
-	sty dst
 	printmsg(blk_fail)
 	lda dst+1
 	jsr hex2
@@ -182,11 +181,10 @@ ram123_ok
 blk23_l
 	rng16(rng)
 	lda rng+1		; load 15 bits to the address
-	lsr
+	and #$7f
 	sta dst+1
 	pha
 	lda rng
-	ror
 	sta dst
 	pha
 	div16(dst,127)
@@ -199,18 +197,22 @@ blk23_l
 	bpl addr_ok
 	eor #>(blk5-$8000)
 addr_ok	sta dst+1
-	;; $4e35 is never covered
 	lda pattern,y
 	ldy #0
 	eor (dst),y
 	bne ram_fail
 	dex
 	bne blk23_l
-	;; $4e35 is not normally covered; test it separately
-	ldy #18		; ($4e35 - blk1) % 127
+	;; $58d2 is not normally covered; test it separately
+	lda #<$58d2
+	sta dst
+	lda #>$58d2
+	sta dst+1
+	ldy #$44		; ($58d2 - blk1) % 127
 	lda pattern,y
-	eor $4e35
-	bne ram_fail
+	ldy #0
+	eor (dst),y
+	bne ram_fail		; report failure at dst
 	dec cnt
 	bne blk23_l
 	printmsg(ram_ok)
