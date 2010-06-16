@@ -33,8 +33,8 @@ blk1	= $2000			; 8k RAM
 blk23	= $4000			; 16k RAM, always enabled
 blk5	= $a000			; 8k RAM or ROM
 
-cnt	= $fb			; loop counter
-rng	= $fc			; random number generator
+cnt	= $ff			; loop counter
+rng	= $fb			; random number generator
 dst	= $fd
 
 start	sei
@@ -48,6 +48,7 @@ start	sei
 	sty dst
 	sta dst+1
 	sta rng			; nonzero initial value for the pseudo rng
+	sta rng+1
 copy1	ldx #1
 copy	lda pattern-1,x
 	sta (dst),y
@@ -61,19 +62,17 @@ dstok	inx
 	bmi copy1
 last8k	lda #>blk5
 	sta dst+1
+dstok2	inx
+	bpl copy2
+	ldx #1
 copy2	lda pattern-1,x
 	sta (dst),y
 	iny
 	bne dstok2
 	inc dst+1
 	bit dst+1
-	bvs copy_done		; $c000 reached
-dstok2	inx
-	bpl copy2
-	ldx #1
-	bne copy2		; branch always
+	bvc dstok2		; until $c000 reached
 
-copy_done
 	ldy #0			; compare RAM1-3 to BLK1
 	lda #4
 	sta cmphi1
@@ -121,34 +120,55 @@ ram_fail
 	lda dst
 	jmp hex2_exit
 ram123_ok
-	;; verify BLK2, BLK3 at random addresses
+	;; verify BLK1, BLK2, BLK3, BLK5 at random addresses
 	ldx #0
 	stx cnt			; 256*256 rounds
-blk23_l	jsr random
+blk23_l
+	;; Generate a 16-bit random number with a primitive polynomial
+	;; in a binary Galois field
+	;; x^16 + x^15 + x^13 + x^9 + x^7 + x^6 + 1
+	lsr rng+1
+	ror rng
+	bcc rng_done
+	lda rng+1
+	eor #$a2		; x^16 + x^15 + x^13 + x^9
+	sta rng+1
+	lda rng
+	eor #$c1		; + x^7 + x^6 + 1
+	sta rng
+rng_done
+	lda rng+1		; load 15 bits to the address
+	lsr
+	sta dst+1
+	pha
+	lda rng
+	ror
 	sta dst
 	pha
-	jsr random
-	and #$3f
-	pha
-	clc
-	adc #>(blk23-blk1)
-	sta dst+1
 	jsr div16_127
 	tay			; address % 127
 	pla
-	ora #$40		; BLK2 base address
-	sta dst+1
-	pla
 	sta dst
+	pla
+	clc
+	adc #>blk1
+	bpl addr_ok
+	eor #>(blk5-$8000)
+addr_ok	sta dst+1
+	;; $4e35 is never covered
 	lda pattern,y
 	ldy #0
 	eor (dst),y
 	bne ram_fail
 	dex
 	bne blk23_l
+	;; $4e35 is not normally covered; test it separately
+	ldy #18		; ($4e35 - blk1) % 127
+	lda pattern,y
+	eor $4e35
+	bne ram_fail
 	dec cnt
 	bne blk23_l
-	;; TODO => verify BLK1, BLK5 at random addresses
 	printmsg(ram_ok)
 exit
 defcfg	= *+1
@@ -175,15 +195,6 @@ hex1
 	adc #$41-$3a-1
 doprint
 	jmp chrout
-	;; generate an 8-bit random number in .A
-random
-	lsr rng
-	lda rng
-	bcc rng_done
-	eor #$e7		; X^8 + X^7 + X^6 + X^5 + X^2 + X + 1
-	sta rng
-rng_done
-	rts
 
 	;; 16-bit division by 127
 	;; .A = dst % 127
