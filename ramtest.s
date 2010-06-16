@@ -50,6 +50,40 @@ strout	= $cb1e			; output a NUL-terminated string
 chrout	= $ffd2			; output a character
 #define printmsg(x) lda#<x:ldy#>x:jsr strout
 
+	;; 16-bit division
+	;; .A = NUM % DIV
+	;; .Y = 0
+	;; NUM /= DIV
+#define div16(NUM,DIV) ldy #17	; n_bits+1:\
+	lda #0			; remainder:.(:\
+	beq entry		; entry point (branch always):\
+loop	rol:\
+	cmp #127:\
+	bcc entry		; remainder > divisor?:\
+	sbc #127		; yes, subtract the divisor:\
+entry				; shift the quotient:\
+	rol NUM:\
+	rol NUM+1:\
+	dey:\
+	bne loop:.)
+
+	;; Generate a 16-bit random number with a primitive polynomial
+	;; x^16 + x^15 + x^13 + x^9 + x^7 + x^6 + 1
+	;; in a binary Galois field
+	;; RNG = new random value (never 0)
+	;; .A = <RNG
+#define rng16(RNG) .(:\
+	lsr RNG+1:\
+	ror RNG:\
+	bcc done:\
+	lda RNG+1:\
+	eor #$a2		; x^16 + x^15 + x^13 + x^9:\
+	sta RNG+1:\
+	lda RNG:\
+	eor #$c1		; + x^7 + x^6 + 1:\
+	sta RNG:\
+done	.)
+
 ram123	= $0400			; 3k RAM
 blk1	= $2000			; 8k RAM
 blk23	= $4000			; 16k RAM, always enabled
@@ -146,19 +180,7 @@ ram123_ok
 	ldx #0
 	stx cnt			; 256*256 rounds
 blk23_l
-	;; Generate a 16-bit random number with a primitive polynomial
-	;; in a binary Galois field
-	;; x^16 + x^15 + x^13 + x^9 + x^7 + x^6 + 1
-	lsr rng+1
-	ror rng
-	bcc rng_done
-	lda rng+1
-	eor #$a2		; x^16 + x^15 + x^13 + x^9
-	sta rng+1
-	lda rng
-	eor #$c1		; + x^7 + x^6 + 1
-	sta rng
-rng_done
+	rng16(rng)
 	lda rng+1		; load 15 bits to the address
 	lsr
 	sta dst+1
@@ -167,7 +189,7 @@ rng_done
 	ror
 	sta dst
 	pha
-	jsr div16_127
+	div16(dst,127)
 	tay			; address % 127
 	pla
 	sta dst
@@ -217,26 +239,6 @@ hex1
 	adc #$41-$3a-1
 doprint
 	jmp chrout
-
-	;; 16-bit division by 127
-	;; .A = dst % 127
-	;; .Y = 0
-	;; dst /= 127
-div16_127
-	ldy #17			; n_bits+1
-	lda #0			; remainder
-	beq div16_127_ep	; entry point (branch always)
-div16_127_loop
-	rol
-	cmp #127
-	bcc div16_127_ep	; remainder > divisor?
-	sbc #127		; yes, subtract the divisor
-div16_127_ep			; shift the quotient
-	rol dst
-	rol dst+1
-	dey
-	bne div16_127_loop
-	rts
 
 ;; 127 bytes of test data
 pattern	.byte $01,$02,$03,$04,$05,$06,$07,$08,$09,$0a,$0b,$0c,$0d,$0e,$0f,$10
