@@ -50,6 +50,11 @@ strout	= $cb1e			; output a NUL-terminated string
 chrout	= $ffd2			; output a character
 #define printmsg(x) lda#<x:ldy#>x:jsr strout
 
+crsrchr	= $d1			; cursor position in screen memory
+crsr_x	= $d3			; current cursor column
+crsrcol	= $f3			; cursor position in color memory
+txtcolor= 646			; current text color
+
 	;; 16-bit division
 	;; .A = NUM % DIV
 	;; .Y = 0
@@ -67,21 +72,20 @@ entry				; shift the quotient:\
 	dey:\
 	bne loop:.)
 
-	;; Generate a 16-bit random number with a primitive polynomial
-	;; x^16 + x^15 + x^13 + x^9 + x^7 + x^6 + 1
-	;; in a binary Galois field
+	;; Generate a 16-bit random number using a binary Galois LFSR
+	;; with the primitive polynomial
+	;; x^16 + x^14 + x^13 + x^11 + 1
+	;; (taps corresponding to $b400)
+	;; from http://en.wikipedia.org/wiki/Linear_feedback_shift_register
 	;; RNG = new random value (never 0)
-	;; .A = <RNG
+	;; .A = trashed
 #define rng16(RNG) .(:\
 	lsr RNG+1:\
 	ror RNG:\
 	bcc done:\
 	lda RNG+1:\
-	eor #$a2		; x^16 + x^15 + x^13 + x^9:\
+	eor #$b4:\
 	sta RNG+1:\
-	lda RNG:\
-	eor #$c1		; + x^7 + x^6 + 1:\
-	sta RNG:\
 done	.)
 
 ram123	= $0400			; 3k RAM
@@ -178,8 +182,11 @@ ram123_ok
 	;; verify BLK1, BLK2, BLK3, BLK5 at random addresses
 	ldx #0
 	stx cnt			; 256*256 rounds
-blk23_l
-	rng16(rng)
+	lda #$20		; reset the progress indicator
+	jsr $ffd2
+	dec crsr_x
+
+blk_l	rng16(rng)
 	lda rng+1		; load 15 bits to the address
 	and #$7f
 	sta dst+1
@@ -202,19 +209,15 @@ addr_ok	sta dst+1
 	eor (dst),y
 	bne ram_fail
 	dex
-	bne blk23_l
-	;; $58d2 is not normally covered; test it separately
-	lda #<$58d2
-	sta dst
-	lda #>$58d2
-	sta dst+1
-	ldy #$44		; ($58d2 - blk1) % 127
-	lda pattern,y
-	ldy #0
-	eor (dst),y
-	bne ram_fail		; report failure at dst
+	bne blk_l
+	lda cnt			; update the on-screen progress display
+	and #15
+	tay
+	lda bar,y
+	ldy crsr_x
+	sta (crsrchr),y
 	dec cnt
-	bne blk23_l
+	bne blk_l
 	printmsg(ram_ok)
 exit
 defcfg	= *+1
@@ -258,3 +261,6 @@ blk_fail
 	.byte "BLK MISMATCH AT ", 0
 ram_ok
 	.byte "MEMORY OK", 13, 0
+;; progress bar
+bar
+	.byte $20,$65,$74,$75,$61,$f6,$ea,$e7,$a0,$e5,$f4,$f5,$76,$6a,$67,$20
