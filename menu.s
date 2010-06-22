@@ -1,5 +1,5 @@
 ;;; @file menu.s
-;;; Menu program for the Vic Wooden Flash Plugin
+;;; Menu program for the Vic Flash Plugin
 ;;; @author Marko Mäkelä (marko.makela@iki.fi)
 ;;; The PuCrunch decompressor is based on code by Pasi Ojala (albert@cs.tut.fi)
 

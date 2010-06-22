@@ -1,5 +1,5 @@
 ;;; @file ramtest.s
-;;; RAM test for the Vic Wooden Flash Plugin
+;;; RAM test for the Vic Flash Plugin
 ;;; @author Marko Mäkelä (marko.makela@iki.fi)
 
 ;;; This file can be compiled with xa
