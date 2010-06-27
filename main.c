@@ -99,14 +99,15 @@ searchLast (void)
     if (1 != fread (&buf, sizeof buf, 1, cart))
       return "fread";
     next = (addr_t) buf[0] | (addr_t) buf[1] << 8 | (addr_t) buf[2] << 16;
-    if (next == 0xffffff) {
-      firstAddr = addr + 3;
-      return 0;
-    }
+    if (next == 0xffffff)
+      break;
     if (addr >= next)
       return "corruption noticed";
     addr = next;
   }
+
+  firstAddr = addr + 3;
+  return 0;
 }
 
 /** Open a cartridge image
@@ -117,6 +118,7 @@ static FILE*
 openCartridge (const char* name)
 {
   uint8_t buf[17];
+  const size_t cart_len = 1 << 22;
   /** auto-start signature */
   static const unsigned char a0CBM[5] = { 0x41, 0x30, 0xc3, 0xc2, 0xcd };
   const char* s;
@@ -158,7 +160,43 @@ openCartridge (const char* name)
   if (firstAddr >= lastAddr)
     goto unrecognized;
 
-  s = searchLast ();
+  if (fseek (cart, 0, SEEK_END))
+    s = "fseek";
+  else {
+    long l = ftell (cart);
+    if (l == (long) cart_len) {
+      /* The length is correct; do nothing */
+    }
+    else if (l <= 8192) {
+      octet_t buf[BUFSIZ];
+      size_t pad;
+      /* Pad with 0xff to 4 megabytes */
+      memset (buf, 0xff, sizeof buf);
+      pad = BUFSIZ - (l % BUFSIZ);
+      if (pad != fwrite (buf, 1, pad, cart)) {
+      fwrite_failure:
+	s = "fwrite";
+	goto done;
+      }
+      l += pad;
+      do {
+	if (BUFSIZ != fwrite (buf, 1, BUFSIZ, cart))
+	  goto fwrite_failure;
+	l += BUFSIZ;
+      }
+      while (l < cart_len);
+    }
+    else {
+      fputs (name, stderr);
+      fputs (": should be 4194304 bytes or less than 8192 bytes\n", stderr);
+      fclose (cart);
+      cart = 0;
+      return cart;
+    }
+
+    s = searchLast ();
+  }
+done:
   if (s) {
     fputs (name, stderr);
     fputs (": ", stderr);
