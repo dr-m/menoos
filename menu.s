@@ -51,9 +51,12 @@ cfgreg	= $9801	; configuration register (default value $40)
 	;; b4 => 0=3k (RAM1-3), 1=8k (BLK1)
 	;; b3 == 1 => master RAM enable (BLK2,BLK3 is always enabled)
 	;; b0 => A21
-cfg0k	= $60			; select 0k RAM
-cfg3k	= $68			; select 3k RAM
-cfg8k	= $78			; select 8k+ RAM
+cfg0k	= $20			; select 0k RAM
+cfg3k	= $28			; select 3k RAM
+cfg8k	= $38			; select 8k+ RAM
+cfg_wp	= $40			; BLK5 write protect flag
+cfg_dis	= $80			; configuration register disable
+
 bankdef	= $00			; default Flash ROM bank
 cfgdef	= $40			; default configuration
 
@@ -693,20 +696,20 @@ noch	cpx #$3
 	beq boot3k		; 3 => reset to 3k expanded VIC-20
 	cpx #$38
 	beq boot8k		; 8 => reset to 8k+ expanded VIC-20
-	ldy #cfg0k|$80
+	ldy #cfg0k|cfg_wp|cfg_dis
 	cpx #$83		; shift+stop => reset to unexpanded, disable
 	beq boot_k
-	ldy #cfg3k|$80
+	ldy #cfg3k|cfg_wp|cfg_dis
 	cpx #$23		; shift+3 => reset to 3k expanded, disable
 	beq boot_k
-	ldy #cfg8k|$80
+	ldy #cfg8k|cfg_wp|cfg_dis
 	cpx #$28		; shift+8 => reset to 8k expanded, disable
 	beq boot_k
 	jmp getchar
 	.)
 
 	;; select the memory configuration
-	;; ROM write protect, BLK5 RAM
+	;; RAM at BLK5
 boot0k	ldy #cfg0k		; also RAM disable
 	.byte $2c
 boot3k	ldy #cfg3k		; also RAM enable, RAM[1-3] select
@@ -1128,11 +1131,11 @@ done	.)
 	asl			; => 01=3k, 10=24k, 11=no expansion
 	bcc use3k		; 00 or 01
 	bpl use8k		; 10
-use0k	lda #cfg0k
+use0k	lda #cfg0k|cfg_wp	; BLK5 write protect
 	.byte $2c
-use3k	lda #cfg3k
+use3k	lda #cfg3k|cfg_wp	; BLK5 write protect
 	.byte $2c
-use8k	lda #cfg8k
+use8k	lda #cfg8k|cfg_wp	; BLK5 write protect
 	sta INCFG1
 	ldx INBANK
 	jsr decrunch
@@ -1163,9 +1166,9 @@ ibasic	tya
 	lda #$1e		; A => screen at $1e00
 	ldx #$10		; X => BASIC at $1000
 	stx $97			; start of RAM, normally at $1000
-	cpy #cfg0k
+	cpy #cfg0k|cfg_wp	; cf. use0k
 	beq lexp0k
-	cpy #cfg3k
+	cpy #cfg3k|cfg_wp	; cf. use3k
 	beq lexp3k
 	;; expanded 8k+
 	txa			; A => screen at $1000
