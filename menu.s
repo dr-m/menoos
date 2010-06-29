@@ -102,6 +102,12 @@ putch00	pla
 putch0	dex
 	rts
 
+	;; the entry point
+	;; .X = memory bank (to be written to bankreg)
+	;; .V = 0
+decrunch
+	stx bankreg
+	bvc main	; branch always
 newesc	ldy esc		; remember the old code (top bits for escaped byte)
 escB0	ldx #2		; ** PARAMETER	0..8
 	jsr getchkf	; get & save the new escape code
@@ -219,10 +225,6 @@ getchk	dex
 getchkf	bne getbits
 	clc
 	rts
-; the entry point
-decrunch
-	stx bankreg
-	jmp main		; branch always
 block_stack_end
 *	= block_stack_end - block_stack_ + block_stack
 block_stack2
@@ -1007,6 +1009,24 @@ save4	cmp #2	; spend the rest of the cycles
 irq_end
 *	= irq_end - irq + irq_start
 
+	;; routine to invalidate an a0CBM cartridge auto-start signature
+	;; just before invoking decrunch
+invalidate_start
+	*	= $100
+invalidate
+	.(
+	ldy cfgreg
+	lda #cfg0k
+	sta cfgreg		; enable writeable RAM at BLK5
+	jsr $fd3f		; check if a signature is present
+	bne done
+	stx $a008		; invalidate the auto-start signature
+done	sty cfgreg
+	rts
+	.)
+invalidate_end
+*	= invalidate_end - invalidate + invalidate_start
+
 	;; select a subdirectory
 subdir	lda #DIRENTSIZE-1
 	adc menupos		; C=1
@@ -1058,6 +1078,17 @@ dolaunch
 	lda typefl+1
 	php			; C=1 if BASIC program, C=0 if cartridge
 	pha
+	;; Invalidate any a0CBM cartridge auto-start signature, so
+	;; that we can load images that lack the signature and
+	;; partially overwrite a previously loaded cartridge image.
+	ldx #invalidate_end-invalidate
+	.(
+loop	lda invalidate_start-1,x
+	sta !invalidate-1,x	; prohibit zero page addressing
+	dex
+	bne loop
+	.)
+	jsr invalidate
 	;; copy the decruncher code
 	.(
 	ldx #block_stack_end-block_stack_
@@ -1133,6 +1164,7 @@ use3k	lda #cfg3k
 use8k	lda #cfg8k
 	sta INCFG1
 	ldx INBANK
+	clv
 	jsr decrunch
 	lda OUTPOS
 	sta bend		; copy the end address
