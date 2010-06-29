@@ -382,14 +382,13 @@ loop	sta $9132,x		; initialize the VIA registers
 	bpl loop
 	.)			; X=$ff
 	stx $9123		; data direction register A (keyboard column)
-	cld
 	inx			; X=0
 	.(
-loop	inx			; fill $000..$3ff with $00
-	sta 0,x
+loop	sta 0,x			; fill $000..$3ff with $00
 	sta !$100-2,x		; preserve the return address
 	sta $200,x
 	sta $300,x
+	inx
 	bne loop
 	.)
 	rts
@@ -417,7 +416,7 @@ go8k	jmp boot8k
 	.)
 menu	stx $9123		; select normal keyboard input
 	dex
-	stx $9122		; X=0
+	stx $9122		; X=$ff
 
 	;; initialize the screen output
 	lda #cBg
