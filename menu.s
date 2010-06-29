@@ -280,29 +280,6 @@ INBANK = *+1
 	ror
 	rts
 ;;; PuCrunch decruncher code ends
-
-	;; trampoline code for the interrupt handler
-irqt
-	lda bankreg		; 4
-	pha			; 3
-	lda cfgreg		; 4
-	pha			; 3
-	lda #bankdef		; 2
-	sta bankreg		; 4
-	lda #cfgdef		; 2
-	sta cfgreg		; 4
-IRQV = *+1
-	jsr irqp		; 6 (32 cycles additional delay)
-	pla
-	sta cfgreg
-	pla
-	sta bankreg
-	pla
-	tay
-	pla
-	tax
-	pla
-	rti
 block_temp_end
 *	= block_temp_end - block_temp_ + block_temp
 
@@ -335,13 +312,13 @@ TIMER_VALUE_N	= LINES_N * LINECYCLES_N - VIA_RELOAD_TIME
 MENUWIDTH	= 16	; number of characters per menu entry
 MENULINES_P	= 31	; number of menu entries on the screen, PAL
 MENULINES_N	= 29	; number of menu entries on the screen, NTSC
-RASTERLINE_P	= (FIRST_LINE + LINES_P) / 4 - 2 * MENULINES_P + 4 * (MENULINES_P / 2) - 5 - 1 ; 1*2 lines because of irqt
+RASTERLINE_P	= (FIRST_LINE + LINES_P) / 4 - 2 * MENULINES_P + 4 * (MENULINES_P / 2) - 5
 SCREENTOP_P	= (FIRST_LINE + LINES_P) / 4 - 2 * MENULINES_P
 SCREENLEFT_P	= (LAST_COLUMN_P + FIRST_COLUMN_P) / 2 - MENUWIDTH
 
 SCREENTOP_N	= (FIRST_LINE + LINES_N) / 4 - 2 * MENULINES_N
 SCREENLEFT_N	= (LAST_COLUMN_N + FIRST_COLUMN_N) / 2 - MENUWIDTH
-RASTERLINE_N	= (FIRST_LINE + LINES_N) / 4 - 2 * MENULINES_N + 4 * (MENULINES_N / 2) - 5 - 1 ; 1*2 lines because of irqt
+RASTERLINE_N	= (FIRST_LINE + LINES_N) / 4 - 2 * MENULINES_N + 4 * (MENULINES_N / 2) - 5
 
 MENUSTART	= $1e00	; start of menu in screen memory
 COLORSTART	= $9600	; start of menu in color memory
@@ -478,6 +455,13 @@ loop	lda block_stack2-1,x
 	bne loop
 	.)
 	.(
+	ldx #irq_end-irq
+loop	lda irq_start-1,x
+	sta !irq-1,x		; prohibit zero page addressing
+	dex
+	bne loop
+	.)
+	.(
 	ldx #3
 loop	lda menuvec-1,x		; select the first entry of the root menu
 	sta menupos-1,x
@@ -494,9 +478,9 @@ vblank	cmp $9004
 	sta $9002		; 16 characters per line, screen address $1e00
 	lda #$40
 	sta $912b		; enable Timer A free run on VIA 1
-	lda #<irqt		; set the raster IRQ routine pointer
+	lda #<irqp		; set the raster IRQ routine pointer
 	sta $314
-	lda #>irqt
+	lda #>irqp
 	sta $315
 	rts
 
@@ -541,8 +525,13 @@ delay	dex			; wait x*5 cycles
 
 	lda #<TIMER_VALUE_P
 	ldx #>TIMER_VALUE_P
-	ldy #(2 * LINECYCLES_P - 32) / 5 + 3
-bnetvst	bne tvstart
+	ldy #3
+	dey
+	bne * - 1
+#if (*/256) - ((*-3) / 256)
+#echo "error: page boundary crossed, timing affected"
+#endif
+beqtvst	beq tvstart
 
 	;; NTSC mode
 tvntsc	lda #MENULINES_N * 2
@@ -551,9 +540,9 @@ tvntsc	lda #MENULINES_N * 2
 	jsr tvinit
 
 	lda #<irqn		; set the raster IRQ routine pointer
-	sta IRQV
+	sta $314
 	lda #>irqn
-	sta IRQV+1
+	sta $315
 
 	;; synchronise with the screen
 	.(
@@ -589,14 +578,9 @@ delay	dex
 
 	lda #<TIMER_VALUE_N
 	ldx #>TIMER_VALUE_N
-	ldy #(2 * LINECYCLES_N - 32) / 5
+
 tvstart
-#if (bnetvst/256) - (tvstart / 256)
-#echo "error: page boundary crossed, timing affected"
-#endif
-	dey
-	bne tvstart		; wait y*5-1 cycles
-#if (*/256) - (tvstart / 256)
+#if (beqtvst/256) - (tvstart / 256)
 #echo "error: page boundary crossed, timing affected"
 #endif
 	sta $9126		; load the timer low byte latch
@@ -976,12 +960,17 @@ getbyt1	lda menupos
 	sta INCFG
 	jmp getbyt
 
-irqp	;; PAL IRQ handler
-	lda $9124	; get the Timer A value
+	;; raster interrupt handler (in RAM to avoid bank switching)
+irq_start
+	*	= $100
+irq
+	;; PAL IRQ handler
+irqp	lda $9124	; get the Timer A value
 	sec		; (42 + 32 to 49 + 32 cycles delay at this stage)
 	sbc #<TIMER_VALUE_P - 49 - 32 + VIA_RELOAD_TIME
 	ldx #LINECYCLES_P * 8 / 5
-	bne irqgen
+	bne irqgen	; branch always
+	;; NTSC IRQ handler
 irqn	lda $9124	; get the Timer A value
 	sec		; (42 + 32 to 49 + 32 cycles delay at this stage)
 	sbc #<TIMER_VALUE_N - 49 - 32 + VIA_RELOAD_TIME
@@ -1008,8 +997,15 @@ save4	cmp #2	; spend the rest of the cycles
 	dex
 	bne *-1
 	sta $900f
-	;; return to main program (irqt)
-	jmp $ff9f	; read keyboard
+	jsr $ff9f	       ; read the keyboard
+	pla
+	tay
+	pla
+	tax
+	pla
+	rti
+irq_end
+*	= irq_end - irq + irq_start
 
 	;; select a subdirectory
 subdir	lda #DIRENTSIZE-1
