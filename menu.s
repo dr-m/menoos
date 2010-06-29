@@ -891,7 +891,7 @@ loop	iny
 	sta (mout),y
 	lda tmpos
 	sta (cout),y
-	cpy #MENUWIDTH
+	cpy #MENUWIDTH-1
 	bcc loop
 	.)
 	lda mout
