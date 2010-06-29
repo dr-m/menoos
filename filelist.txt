@@ -1064,7 +1064,8 @@
 "Mikro Assembler"	vic20/roms/tools/8k/Mikro Assembler-6000.prg
 			vic20/roms/tools/8k/Mikro Assembler-a000.prg
 "HesMon"		vic20/roms/tools/4k/HesMon.prg
-"Monitor SYS24576"	vic20/roms/tools/4k/Monitor-sys24576.prg
+#"Monitor SYS24576"	vic20/roms/tools/4k/Monitor-sys24576.prg
+# should start at $6000, not $2000
 "ProgAid SYS28681"	vic20/roms/tools/4k/Programmer's Aid-sys28681.prg
 # Vicmon-2000.prg should really start at $4000
 "Vicmon  SYS24576"	vic20/roms/tools/4k/Vicmon-6000.prg
