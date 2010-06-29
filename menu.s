@@ -1126,11 +1126,11 @@ done	.)
 	asl			; => 01=3k, 10=24k, 11=no expansion
 	bcc use3k		; 00 or 01
 	bpl use8k		; 10
-use0k	lda #cfg0k|cfg_wp	; BLK5 write protect
+use0k	lda #cfg0k
 	.byte $2c
-use3k	lda #cfg3k|cfg_wp	; BLK5 write protect
+use3k	lda #cfg3k
 	.byte $2c
-use8k	lda #cfg8k|cfg_wp	; BLK5 write protect
+use8k	lda #cfg8k
 	sta INCFG1
 	ldx INBANK
 	jsr decrunch
@@ -1141,6 +1141,9 @@ use8k	lda #cfg8k|cfg_wp	; BLK5 write protect
 	plp			; C=1 if BASIC program, C=0 if cartridge
 	pla			; the keypress ($0d or $8d)
 	and #$80
+	beq use_no_dis
+	lda #cfg_dis|cfg_wp	; I/O disable and BLK5 write protect
+use_no_dis
 	ora INCFG1		; disable the I/O register on Shift+RETURN
 	tay
 	jsr cpreset		; copy the trampoline code for starting
@@ -1154,16 +1157,16 @@ use8k	lda #cfg8k|cfg_wp	; BLK5 write protect
 	bcc invoke		; branch always
 	;; not an auto-start cartridge
 ibasic	tya
-	and #$7f		; mask out the I/O disable bit
+	and #$100-cfg_dis-cfg_wp; mask out the disable bits
 	tay
 	lda #$20
 	sta $c2			; end of RAM, normally at $2000
 	lda #$1e		; A => screen at $1e00
 	ldx #$10		; X => BASIC at $1000
 	stx $97			; start of RAM, normally at $1000
-	cpy #cfg0k|cfg_wp	; cf. use0k
+	cpy #cfg0k		; cf. use0k
 	beq lexp0k
-	cpy #cfg3k|cfg_wp	; cf. use3k
+	cpy #cfg3k		; cf. use3k
 	beq lexp3k
 	;; expanded 8k+
 	txa			; A => screen at $1000
