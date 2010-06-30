@@ -713,7 +713,7 @@ boot_k	;; select the memory configuration in Y (for disabling I/O)
 	lda #4
 	pha			; Interrupt flag set, others clear
 	tya
-	and #$7f		; mask out the I/O disable bit
+	and #$ff-cfg_dis-cfg_wp	; mask out the disable bits
 	tay
 	lda #$20
 	sta $c2			; end of RAM, normally at $2000
@@ -1185,7 +1185,7 @@ use_no_dis
 	bcc invoke		; branch always
 	;; not an auto-start cartridge
 ibasic	tya
-	and #$100-cfg_dis-cfg_wp; mask out the disable bits
+	and #$ff-cfg_dis-cfg_wp	; mask out the disable bits
 	tay
 	lda #$20
 	sta $c2			; end of RAM, normally at $2000
