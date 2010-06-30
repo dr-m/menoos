@@ -320,7 +320,7 @@ SCREENLEFT_P	= (LAST_COLUMN_P + FIRST_COLUMN_P) / 2 - MENUWIDTH
 
 SCREENTOP_N	= (FIRST_LINE + LINES_N) / 4 - 2 * MENULINES_N
 SCREENLEFT_N	= (LAST_COLUMN_N + FIRST_COLUMN_N) / 2 - MENUWIDTH
-RASTERLINE_N	= (FIRST_LINE + LINES_N) / 4 - 2 * MENULINES_N + 4 * (MENULINES_N / 2) - 5
+RASTERLINE_N	= (FIRST_LINE + LINES_N) / 4 - 2 * MENULINES_N + 4 * (MENULINES_N / 2) - 6
 
 MENUSTART	= $1e00	; start of menu in screen memory
 COLORSTART	= $9600	; start of menu in color memory
@@ -480,9 +480,9 @@ vblank	cmp $9004
 	sta $9002		; 16 characters per line, screen address $1e00
 	lda #$40
 	sta $912b		; enable Timer A free run on VIA 1
-	lda #<irqp		; set the raster IRQ routine pointer
+	lda #<irq		; set the raster IRQ routine pointer
 	sta $314
-	lda #>irqp
+	lda #>irq
 	sta $315
 	rts
 
@@ -528,12 +528,7 @@ delay	dex			; wait x*5 cycles
 	lda #<TIMER_VALUE_P
 	ldx #>TIMER_VALUE_P
 	ldy #3
-	dey
-	bne * - 1
-#if (*/256) - ((*-3) / 256)
-#echo "error: page boundary crossed, timing affected"
-#endif
-beqtvst	beq tvstart
+bnetvst	bne tvstart
 
 	;; NTSC mode
 tvntsc	lda #MENULINES_N * 2
@@ -541,10 +536,11 @@ tvntsc	lda #MENULINES_N * 2
 	ldy #SCREENLEFT_N
 	jsr tvinit
 
-	lda #<irqn		; set the raster IRQ routine pointer
-	sta $314
-	lda #>irqn
-	sta $315
+	;; adjust the time constants in the IRQ handler
+	lda #<TIMER_VALUE_N - 49 - 32 + VIA_RELOAD_TIME
+	sta IRQ_TIMER_VALUE
+	lda #LINECYCLES_N * 8 / 5
+	sta IRQ_LINECYCLES
 
 	;; synchronise with the screen
 	.(
@@ -580,9 +576,15 @@ delay	dex
 
 	lda #<TIMER_VALUE_N
 	ldx #>TIMER_VALUE_N
+	ldy #LINECYCLES_N / 5 - 1
 
 tvstart
-#if (beqtvst/256) - (tvstart / 256)
+#if (bnetvst/256) - (tvstart / 256)
+#echo "error: page boundary crossed, timing affected"
+#endif
+	dey
+	bne * - 1
+#if (*/256) - ((*-3) / 256)
 #echo "error: page boundary crossed, timing affected"
 #endif
 	sta $9126		; load the timer low byte latch
@@ -965,19 +967,13 @@ getbyt1	lda menupos
 	;; raster interrupt handler (in RAM to avoid bank switching)
 irq_start
 	*	= $100
-irq
-	;; PAL IRQ handler
-irqp	lda $9124	; get the Timer A value
+	;; IRQ handler
+irq	lda $9124	; get the Timer A value
 	sec		; (42 + 32 to 49 + 32 cycles delay at this stage)
+IRQ_TIMER_VALUE = *+1
 	sbc #<TIMER_VALUE_P - 49 - 32 + VIA_RELOAD_TIME
-	ldx #LINECYCLES_P * 8 / 5
-	bne irqgen	; branch always
-	;; NTSC IRQ handler
-irqn	lda $9124	; get the Timer A value
-	sec		; (42 + 32 to 49 + 32 cycles delay at this stage)
-	sbc #<TIMER_VALUE_N - 49 - 32 + VIA_RELOAD_TIME
-	ldx #LINECYCLES_N * 8 / 5
-irqgen	;; Generic IRQ routine (X=delay to wait between changing colours)
+IRQ_LINECYCLES = *+1
+	ldx #LINECYCLES_P * 8 / 5 ; delay to wait between changing colours
 	cmp #8	; are we more than 7 cycles ahead of time?
 	bcc save8
 	pha	; yes, spend 8 extra cycles
