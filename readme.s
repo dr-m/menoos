@@ -23,16 +23,40 @@
 ;;;     along with this program; if not, write to the Free Software
 ;;;     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 
+CR	= $0d
+LIST	= $9b
+RVS_ON	= $12
+RVS_OFF	= $92
+CLR	= $93
+UP	= $91
+
+#define RETURN	RVS_ON,$d2,$c5,$d4,$d5,$d2,$ce,RVS_OFF
+#define SHIFT	RVS_ON,$d3,$c8,$c9,$c6,$d4,RVS_OFF
+#define STOP	RVS_ON,$d3,$d4,$cf,$d0,RVS_OFF
+#define CRSR	RVS_ON,$c3,$d2,$d3,$d2,RVS_OFF
+#define HOME	RVS_ON,$c8,$cf,$cd,$c5,RVS_OFF
+
 	.word $1001
 	*=$1001
 prg	.word nextln
 	.word 2010
-	.byte $99,$22		; PRINT"
-	.byte $93,$0e,"** ", $d6, "IC ", $c6, "LASH ", $d0, "LUGIN **"
-	.byte "USING THE MENU",$0d
-	.byte "STOP,3,8 EXIT TO BASIC"
-	.byte "RETURN SELECT AN ENTRY"
-	.byte "SHIFT+ HIDE THE EXP.",$0d,$0d
-	.byte "CRSR,HOME,A-Z NAVIGATE"
-	.byte $22,0
-nextln	.word 0
+	.byte LIST,$3a,$22,CR
+
+	.byte CLR,$0e,"** ", $d6, "IC ", $c6, "LASH ", $d0, "LUGIN **",CR
+	.byte "INSTRUCTIONS",CR,CR
+	.byte STOP,",",RVS_ON,"3",RVS_OFF,",",RVS_ON,"8",RVS_OFF," EXIT TO BASIC"
+	.byte "+",SHIFT," HIDE THE EXP.",CR,CR
+	.byte "NAVIGATE THE MENU WITH"
+	.byte CRSR,",",HOME,","
+	.byte RVS_ON,"A",RVS_OFF,"-",RVS_ON,"Z",RVS_OFF,","
+	.byte RVS_ON,$c1,RVS_OFF,"-",RVS_ON,$da,RVS_OFF, ", HIT"
+	.byte RETURN," TO SELECT",CR,CR
+	.byte "PRESS ",SHIFT,"+",RETURN, " FOR"
+	.byte "MAXIMUM COMPATIBILITY",CR,CR
+	.byte "PUSH RESET FOR MENU OR",CR,0
+nextln	.word lastln
+	.word 2010
+	.byte $22,CR,UP,"POKE38912,0:POKE38913,64:SYS64802",$0d,$0d,$0d
+	.byte "WWW.IKI.FI/MSMAKELA/8BIT/VFP/"
+	.byte UP,UP,UP,UP,UP,UP,UP,0
+lastln	.word 0
