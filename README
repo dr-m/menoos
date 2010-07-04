@@ -48,6 +48,8 @@ flash4.s
 	Copies data from 24k expanded RAM (POKE38913,56:SYS64802) to Flash ROM.
 	Replace the last zero byte with operation codes and payload.
 	See the source code for details.
+	NOTE: this version may be buggy (not tested on the real hardware).
+	For "production" use, integration with the cbmlink suite is planned.
 readme.s
 	Quick reference for using the menu software.
 menu.s
