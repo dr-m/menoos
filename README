@@ -45,7 +45,7 @@ makecart
 ramtest.s
 	32K RAM test. Starts in the unexpanded configuration.
 flash4.s
-	Flash programming software. Copies data from RAM to Flash ROM.
+	Copies data from 24k expanded RAM (POKE38913,56:SYS64802) to Flash ROM.
 	Replace the last zero byte with operation codes and payload.
 	See the source code for details.
 readme.s
