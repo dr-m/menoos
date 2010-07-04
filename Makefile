@@ -4,15 +4,17 @@ CFLAGS = -O3 -Wall -std=c89 -D_BSD_SOURCE -pedantic
 
 TARGET = makecart
 PRGS = readme.prg flash4.prg ramtest.prg
+TARGETS = $(TARGET) $(PRGS)
+
 CBM = menu-s.bin $(PRGS)
 SRCS = main.c readline.c crunch.c
 OBJS = $(SRCS:.c=.o)
 
-all: $(TARGET) $(CBM)
+all: $(TARGETS)
 clean:
 	rm -f $(OBJS)
 reallyclean: clean
-	rm -f $(TARGET)
+	rm -f $(TARGETS)
 
 .phony: all clean reallyclean depend
 .SUFFIXES: .s .prg
