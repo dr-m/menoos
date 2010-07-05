@@ -315,6 +315,8 @@ erase_blk
 	jsr hex2
 	pla
 	asl
+	asl
+	asl
 	sta bankrg		; select the sector address
 	lda #$18		; flash write enable, BLK1 enable
 	adc #0			; set A21 if needed
