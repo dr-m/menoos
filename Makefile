@@ -26,7 +26,7 @@ reallyclean: clean
 $(TARGET): $(OBJS)
 	$(CC) -o $@ $(OBJS)
 $(TARGET_FLASH): $(TARGET_FLASH_OBJS)
-	$(CC) -o $@ $(OBJS)
+	$(CC) -o $@ $(TARGET_FLASH_OBJS)
 
 main.o: crunch.h readline.h
 readline.o: readline.h
