@@ -1,0 +1,455 @@
+;;; @file flash4file.s
+;;; Flash programming software for the Vic Flash Plugin
+;;; @author Marko Mäkelä (marko.makela@iki.fi)
+
+;;; This file can be compiled with xa
+;;; (Cross-Assembler 65xx V2.1.4h 12dec1998 (c) 1989-98 by A.Fachat)
+;;; or xa (xa65) v2.3.5
+;;; Written by Andre Fachat, Jolse Maginnis, David Weinehall and Cameron Kaiser
+
+;;; Copyright © 2003,2010,2011 Marko Mäkelä (marko.makela@iki.fi)
+;;;
+;;;     This program is free software; you can redistribute it and/or modify
+;;;     it under the terms of the GNU General Public License as published by
+;;;     the Free Software Foundation; either version 2 of the License, or
+;;;     (at your option) any later version.
+;;;
+;;;     This program is distributed in the hope that it will be useful,
+;;;     but WITHOUT ANY WARRANTY; without even the implied warranty of
+;;;     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;;;     GNU General Public License for more details.
+;;;
+;;;     You should have received a copy of the GNU General Public License
+;;;     along with this program; if not, write to the Free Software
+;;;     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+
+flash	= $a000			; base address of the flash ROM (BLK5)
+bankrg	= $9800			; bank selection register
+cfgrg	= $9801			; configuration register (default value $40)
+	;; b7 == 1 => I/O2 disabled until RESET
+	;; b6 == 1 => ROM write protect (default)
+	;; b5 == 1 => RAM at BLK5 (instead of ROM)
+	;; b4 => 0=3k (RAM1-3), 1=8k (BLK1)
+	;; b3 == 1 => master RAM enable (BLK2,BLK3 is always enabled)
+	;; b2,b1 == 0 on read ("inc cfgrg" assumes b2==0)
+	;; b0 => A21
+
+;;; the address lines A0 and A1 are swapped on the flash chip
+f000	= flash			; flash address 0
+f001	= flash + 2		; flash address 1
+f555	= flash + $556		; flash address $555
+f2aa	= flash + $2a9		; flash address $2aa
+
+st	= $90			; I/O status word
+curlf	= $b8			; current logical file
+curfa	= $ba			; current first address (device number)
+cursa	= $b9			; current secondary address
+crsrchr	= $d1			; cursor position in screen memory
+crsr_x	= $d3			; current cursor column
+crsrcol	= $f3			; cursor position in color memory
+txtcolor= 646			; current text color
+pout	= $fb			; pointer to flash address (2 bytes)
+size	= $fd			; size of block being programmed (16 bits)
+tmp	= $ff			; auxiliary memory
+
+;;; I/O routines
+strout	= $cb1e			; output a NUL-terminated string
+setmsg	= $ff90			; control KERNAL messages
+setlfs	= $ffba			; set logical, first and second address
+b_setnam= $e254			; parse and set file name in BASIC
+;setnam	= $ffbd			; set file name
+open	= $ffc0			; open a file
+close	= $ffc3			; close a specified logical file
+chkin	= $ffc6			; open channel for input
+clrchn	= $ffcc			; clear input and output redirection
+chrin	= $ffcf			; input character from channel
+chrout	= $ffd2			; output a character
+
+cTEXT	= 1			; white text color
+cPROG	= 5			; green progress indicator color
+cOK	= 0			; black screen signifies OK color
+cBUSY	= 1			; white border signifies a wait
+cERR	= 2			; red border signifies error
+color	= $900f			; color register
+
+;;; set the screen color to c
+#define setcolor(c) lda #8+c:sta color
+;;; print a NUL-terminated message
+#define printmsg(x) lda#<x:ldy#>x:jsr strout
+#define printmsg_rts(x) lda#<x:ldy#>x:jmp strout
+
+	.word $1001
+	*=$1001
+prg	.word nextln
+	.word 2011
+	.byte $9e		; SYS
+	.byte $30 + (start / 1000)
+	.byte $30 + ((start - (start / 1000 * 1000)) / 100)
+	.byte $30 + ((start - (start / 100 * 100)) / 10)
+	.byte $30 + (start - (start / 10 * 10))
+	.byte $22		; image file name in quotes
+fn
+	.byte "FLASH.BIN"
+	.byte $22
+	.dsb fn-*+17, $3a
+	.byte 0
+nextln	.word 0
+start	sei
+	lda bankrg
+	sta bankrg_save
+	lda cfgrg
+	sta cfgrg_save
+	setcolor(cOK)
+	lda #cTEXT
+	sta txtcolor
+	lda #$18
+	sta cfgrg		; flash write enable, BLK1 enable
+	lda #0
+	sta bankrg
+	ldy #$f0
+	sty flash		; poke x, $f0 (read array data)
+	ldx #$90		; $90 (autoselect)
+	jsr command
+	lda f000		; read 0 (manufacturer id)
+	cmp #1
+	beq mfr_ok
+
+	sty flash		; poke x, $f0 (read array data)
+	pha
+	printmsg(mfr_mismatch)
+	pla
+	jsr hex2
+	jmp error_println_exit
+
+mfr_ok
+	lda f001		; read 1 (device id)
+	sty flash		; poke x, $f0 (read array data)
+	cmp #$41
+	beq dev_ok
+
+	pha
+	printmsg(dev_mismatch)
+	pla
+	jsr hex2
+	jmp error_println_exit
+
+dev_ok
+	jsr b_setnam		; setnam
+	ldx #1
+	stx curlf
+	dex
+	stx cursa
+	lda #$c0
+	jsr setmsg
+	jsr open
+	bcc open_ok
+	jmp file_read_error
+open_ok	ldy st
+	bne file_read_error
+	ldx #1
+	jsr chkin
+	bcc next_op
+	jmp error_println_exit
+next_op	jsr read		; read the next op code
+	jsr op_do		; process it
+	bit st
+	bvc next_op
+	setcolor(cOK)
+	printmsg(operation_complete)
+	jmp exit
+
+read	bit st
+	bvs read_fail		; end of file
+	jsr chrin
+	ldy st
+	bne read_fail
+read_ok	rts
+read_fail
+	pha
+	tya
+	cmp #$40		; got last byte?
+	pla
+	beq read_ok
+	pla
+	pla
+file_read_error
+	printmsg(file_read)
+	lda #1
+	jsr close
+error_println_exit
+	lda #$0d		; output a carriage return (line break)
+	jsr chrout
+	setcolor(cERR)		; flag error status
+exit	jsr clrchn
+	lda #0			; exit
+bankrg_save = *-1
+	sta bankrg
+	lda #$40
+cfgrg_save = *-1
+	sta cfgrg
+	cli
+	rts
+
+	;; execute the operation in .A
+op_do	pha
+	jsr hex2
+	lda #$20
+	jsr chrout
+	pla
+	cmp #(ops-optab)/2
+	bcs op_unknown
+	asl
+	tax
+	lda optab+1,x
+	pha
+	lda optab,x
+	pha
+	rts
+op_unknown
+	printmsg(unknown_op)
+	pla			; discard the return address
+	pla			; (return to caller's caller)
+	jmp error_println_exit
+
+	;; program data
+program	jsr read		; parameter => size (16 bits)
+	sta size
+	jsr read
+	sta size+1
+	jsr read		; parameter => address (24 bits, 22 used)
+	sta pout
+	jsr read
+	sta pout+1
+	jsr read
+	sta tmp
+	lda pout+1
+	asl
+	rol tmp
+	asl
+	rol tmp
+	asl
+	rol tmp
+	lda #$18		; flash write enable, BLK1 enable
+	adc #0			; set address line A21 if needed
+	sta cfgrg
+	lda tmp
+	sta bankrg
+	lda pout+1
+	and #$1f
+	ora #>flash
+	sta pout+1
+	setcolor(cBUSY)
+	printmsg(programming)
+	lda size+1
+	jsr hex2
+	lda size
+	jsr hex2
+	printmsg(programming_size)
+	jsr printaddr
+	printmsg(programming_size_end)
+	inc size
+	inc size+1
+	ldx #0
+prog	clc
+	dec size		; all bytes programmed?
+	bne progn
+	dec size+1
+	beq op_complete
+progn	jsr read
+	tay
+	ldx #0
+	eor (pout,x)
+	beq progok		; already programmed (skip)
+	ldx #$a0
+	jsr command		; command (write byte)
+	tya
+	ldx #0
+	sta (pout,x)		; We cannot use post-indexed mode here,
+				; because it would read from the address first.
+ppoll	lda f000		; poll the operation status
+	eor f000
+	and #$44		; bits 2 and 6 ($44) toggling?
+	eor #$44
+	beq ppoll		; yes, keep polling
+	lda #$f0		; switch to reading array data
+	sta flash		; poke x, $f0 (read array data)
+	tya
+	cmp (pout,x)		; verify the data
+	bne verror
+progok	inc pout		; increment the address, wrap if necessary
+	bne prog
+	inc pout+1
+	bit pout+1
+	bvc prog
+	lda #>flash		; wrap the bank at $c000
+	sta pout+1
+	inc bankrg
+	bne prog
+	inc cfgrg
+	bvs prog		; branch always
+op_all_complete
+	pla			; discard the return address
+	pla			; (return to caller's caller)
+	setcolor(cOK)
+	printmsg(operation_complete)
+	jmp exit
+op_complete
+	setcolor(cOK)
+	printmsg_rts(operation_complete)
+
+verror	pla			; discard the return address
+	pla			; (return to caller's caller)
+	printmsg(verify_failure)
+	jsr printaddr
+	printmsg(verify_failure_read)
+	ldx #0
+	lda (pout,x)
+	jsr hex2
+	jmp error_println_exit
+
+erase	printmsg(erase_in_progress)
+	ldx #$80		; command (erase)
+	jsr command
+	ldx #$10		; parameter (erase chip)
+	jsr command
+erasepoll
+	setcolor(cBUSY)
+	lda #cPROG
+	ldy crsr_x
+	sta (crsrcol),y		; set progress indicator color
+epollx	ldx #progress_end - progress - 1
+epoll	lda f000		; poll the device until operation complete
+	eor f000
+	and #$44		; bits 2 and 6 ($44) toggling?
+	eor #$44
+	bne erased		; no, completed
+	lda progress,x
+	sta (crsrchr),y
+	dex
+	bpl epoll
+	bmi epollx
+	ldy #$f0
+	sty flash		; poke x, $f0 (read array data)
+erased	ldx flash
+	cpx #$ff
+	beq op_complete
+	pla			; discard the return address
+	pla			; (return to caller's caller)
+	txa
+	pha
+	printmsg(erase_failure)
+	pla
+	jsr hex2
+	jmp error_println_exit
+
+	;; erase a block
+erase_blk
+	printmsg(erase_sec_in_progress)
+	jsr read
+	pha
+	jsr hex2
+	pla
+	asl
+	asl
+	asl
+	sta bankrg		; select the sector address
+	lda #$18		; flash write enable, BLK1 enable
+	adc #0			; set A21 if needed
+	sta cfgrg
+	printmsg(erase_sec_in_progress_at)
+	lda #0
+	sta pout
+	sta pout+1
+	jsr printaddr
+	printmsg(erase_in_progress2)
+	ldx #$80		; command (erase)
+	jsr command
+	ldx #$30		; parameter (sector, specified with A21..A16)
+	jsr command
+	bne erasepoll		; branch always
+
+	;; print the current flash ROM address
+printaddr
+	lda pout+1
+	asl
+	asl
+	asl
+	sta tmp
+	lda cfgrg		; read the most significant bit of the address
+	lsr			; to the .C flag
+	lda bankrg		; read the 8 next significant bits
+	ror			; and shift 3 bits to the right
+	ror tmp
+	ror
+	ror tmp
+	ror
+	ror tmp
+	jsr hex2
+	lda tmp
+	jsr hex2
+	lda pout
+	;; print two hexadecimal digits in .A
+hex2
+	tax
+	lsr
+	lsr
+	lsr
+	lsr
+	jsr hex1
+	txa
+	;; print one hexadecimal digit in .A
+hex1
+	and #$f
+	ora #$30
+	cmp #$3a
+	bcc doprint
+	adc #$41-$3a-1
+doprint
+	jmp chrout
+
+	;; issue a command in .X, trash .A
+command	lda #$aa
+	sta f555
+	lda #$55
+	sta f2aa
+	stx f555		; poke $555, command
+	rts
+	;; progress indicator
+progress
+	.byte 109,112,110,125
+progress_end
+
+mfr_mismatch
+	.byte "EXPECTED MANUFACTURER", 13, "ID 01, GOT ", 0
+dev_mismatch
+	.byte "EXPECTED DEVICE", 13, "ID 41, GOT ", 0
+unknown_op
+	.byte 28, "UNKNOWN OP", 5, 0
+file_read
+	.byte 28, "FILE READ FAILURE", 5, 0
+erase_sec_in_progress
+	.byte "ERASE SEC ", 0
+erase_sec_in_progress_at
+	.byte 13, "AT ", 0
+erase_in_progress
+	.byte "ERASE"
+erase_in_progress2
+	.byte ": ", 0
+operation_complete
+	.byte 30, "OK", 5, 13, 0
+erase_failure
+	.byte 28, "FAILED", 5, 13, "FIRST CELL IS ", 0
+programming
+	.byte "WRITE ", 0
+programming_size
+	.byte " B", 13, "TO ", 0
+programming_size_end
+	.byte ": ", 0
+verify_failure
+	.byte 28, "FAILED", 5, 13, "AT ", 0
+verify_failure_read
+	.byte " READ: ", 0
+
+	;; jump table of operation codes
+optab	.word op_all_complete-1, erase-1, erase_blk-1, program-1
+ops

@@ -3,7 +3,7 @@ CFLAGS = -O3 -Wall -std=c89 -D_BSD_SOURCE -pedantic
 #CFLAGS = -g -Wall -std=c89 -D_BSD_SOURCE -pedantic
 
 TARGET = makecart
-PRGS = readme.prg flash4.prg ramtest.prg
+PRGS = readme.prg flash4.prg flash4file.prg ramtest.prg
 TARGETS = $(TARGET) $(CBM)
 
 CBM = menu-s.bin $(PRGS)
