@@ -3,16 +3,20 @@ CFLAGS = -O3 -Wall -std=c89 -D_BSD_SOURCE -pedantic
 #CFLAGS = -g -Wall -std=c89 -D_BSD_SOURCE -pedantic
 
 TARGET = makecart
+TARGET_FLASH = flash4file
+TARGET_FLASH_SRCS = flash4file.c
 PRGS = readme.prg flash4.prg flash4file.prg ramtest.prg
-TARGETS = $(TARGET) $(CBM)
+TARGETS = $(TARGET) $(TARGET_FLASH) $(CBM)
 
 CBM = menu-s.bin $(PRGS)
 SRCS = main.c readline.c crunch.c
 OBJS = $(SRCS:.c=.o)
+TARGET_FLASH_OBJS = $(TARGET_FLASH_SRCS:.c=.o)
+ALLOBJS = $(OBJS) $(TARGET_FLASH_OBJS)
 
 all: $(TARGETS)
 clean:
-	rm -f $(OBJS)
+	rm -f $(ALLOBJS)
 reallyclean: clean
 	rm -f $(TARGETS)
 
@@ -20,6 +24,8 @@ reallyclean: clean
 .SUFFIXES: .s .prg
 
 $(TARGET): $(OBJS)
+	$(CC) -o $@ $(OBJS)
+$(TARGET_FLASH): $(TARGET_FLASH_OBJS)
 	$(CC) -o $@ $(OBJS)
 
 main.o: crunch.h readline.h
