@@ -442,7 +442,7 @@ erase_failure
 programming
 	.byte "WRITE ", 0
 programming_size
-	.byte " B", 13, "TO ", 0
+	.byte " BYTES", 13, "TO ", 0
 programming_size_end
 	.byte ": ", 0
 verify_failure
