@@ -398,7 +398,7 @@ addFile (const char* name,
       break;
     default:
       fprintf (stderr, "%u: %s: unsupported start address 0x%04x\n",
-	       lineno, name, prgStart);
+	       lineno, name, (unsigned) prgStart);
       prgStart = 0;
       return 0;
     }
@@ -419,7 +419,9 @@ addFile (const char* name,
   else {
     fprintf (stderr,
 	     "%u: %s: starts at 0x%04x, not 0x%04x\n",
-	     lineno, name, ((uint_fast16_t) start[1] << 8) | start[0], prgEnd);
+	     lineno, name,
+	     (unsigned) (((uint_fast16_t) start[1] << 8) | start[0]),
+	     (unsigned) prgEnd);
     prgStart = prgEnd = 0;
     return 0;
   }
@@ -523,12 +525,12 @@ processFile (FILE* file)
   /** Menu references or labels */
   struct menuref* ref = NULL;
   /** Number of entries in ref */
-  unsigned n_ref = 0;
+  size_t n_ref = 0;
   /** Old number of entries in ref
   (for detecting if lsearch entered the key) */
-  unsigned n_ref_old;
+  size_t n_ref_old;
   /** Allocated size of ref */
-  unsigned ref_size = 0;
+  size_t ref_size = 0;
 
   /** menu status */
   enum {
@@ -611,7 +613,7 @@ processFile (FILE* file)
       }
 
       if (n_ref >= ref_size) {
-	unsigned newsize = ref_size;
+	size_t newsize = ref_size;
 	if (newsize) {
 	  struct menuref* newref;
 	  do newsize <<= 1; while (n_ref >= newsize);
