@@ -8,8 +8,8 @@ TARGET_FLASH_SRCS = flash4file.c
 PRGS = readme.prg flash4.prg flash4file.prg ramtest.prg
 TARGETS = $(TARGET) $(TARGET_FLASH) $(CBM)
 
-CBM = menu-s.bin $(PRGS)
-SRCS = main.c readline.c crunch.c
+CBM = menu-s.bin flash-s.bin flash4-s.prg $(PRGS)
+SRCS = makecart.c readline.c crunch.c
 OBJS = $(SRCS:.c=.o)
 TARGET_FLASH_OBJS = $(TARGET_FLASH_SRCS:.c=.o)
 ALLOBJS = $(OBJS) $(TARGET_FLASH_OBJS)
@@ -32,11 +32,19 @@ main.o: crunch.h readline.h
 readline.o: readline.h
 crunch.o: crunch.h
 
-menu-s.bin: menu.s $(PRGS) prg.txt makecart
+menu-s.bin: menu.s $(PRGS) prg.txt $(TARGET)
 	xa -o menu-s.bin menu.s
-	./makecart menu-s.bin < prg.txt
-menu4m.bin: menu.s filelist.txt makecart
+	./$(TARGET) menu-s.bin < prg.txt
+flash-s.bin: menu-s.bin $(TARGET_FLASH)
+	./$(TARGET_FLASH) menu-s.bin flash-s.bin
+flash4-s.prg: flash4.prg flash-s.bin
+	head -c -1 flash4.prg|cat - flash-s.bin > flash4-s.prg
+
+menu4m.bin: menu.s filelist.txt $(TARGET)
 	xa -o menu4m.bin menu.s
-	./makecart menu4m.bin < filelist.txt
+	./$(TARGET) menu4m.bin < filelist.txt
+flash4m.bin: menu4m.bin $(TARGET_FLASH)
+	./$(TARGET_FLASH) menu4m.bin flash4m.bin
+
 .s.prg:
 	xa -o $@ $<
