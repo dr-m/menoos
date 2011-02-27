@@ -67,13 +67,11 @@ flash4.s
 	Copies data from 24k expanded RAM (POKE38913,56:SYS64802) to Flash ROM.
 	Replace the last zero byte with operation codes and payload.
 	See the source code for details.
-	NOTE: this version may be buggy (not tested on the real hardware).
 	For "production" use, integration with the cbmlink suite is planned.
 flash4file.s
 	Copies data from a file (default "flash.bin") to Flash ROM.
 	The file is to be generated like this:
 	"flash4file menu-s.bin flash.bin".
-	NOTE: this version may be buggy (not tested on the real hardware).
 	You may change the file name on the SYS line, provided that you do
 	not change the length of the line. The program can be rerun.
 flash4-s.prg
