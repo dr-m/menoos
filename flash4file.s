@@ -7,7 +7,7 @@
 ;;; or xa (xa65) v2.3.5
 ;;; Written by Andre Fachat, Jolse Maginnis, David Weinehall and Cameron Kaiser
 
-;;; Copyright © 2003,2010,2011 Marko Mäkelä (marko.makela@iki.fi)
+;;; Copyright © 2003,2010,2011,2012 Marko Mäkelä (marko.makela@iki.fi)
 ;;;
 ;;;     This program is free software; you can redistribute it and/or modify
 ;;;     it under the terms of the GNU General Public License as published by
@@ -81,7 +81,7 @@ color	= $900f			; color register
 	.word $1001
 	*=$1001
 prg	.word nextln
-	.word 2011
+	.word 2012
 	.byte $9e		; SYS
 	.byte $30 + (start / 1000)
 	.byte $30 + ((start - (start / 1000 * 1000)) / 100)
@@ -174,13 +174,13 @@ read_fail
 	pla
 file_read_error
 	printmsg(file_read)
-	lda #1
-	jsr close
 error_println_exit
 	lda #$0d		; output a carriage return (line break)
 	jsr chrout
 	setcolor(cERR)		; flag error status
-exit	jsr clrchn
+exit	lda #1
+	jsr close
+	jsr clrchn
 	lda #0			; exit
 bankrg_save = *-1
 	sta bankrg
