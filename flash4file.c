@@ -114,7 +114,7 @@ main (int argc, char** argv)
     goto gotc;
   }
 
-  fprintf (stderr, "%s: read %u bytes\n", argv[1], ofs);
+  fprintf (stderr, "%s: read %u bytes\n", argv[1], (unsigned) ofs);
   putc (FLASH_EOF, flash);
   fclose (cart);
   fclose (flash);
