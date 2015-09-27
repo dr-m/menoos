@@ -5,7 +5,7 @@ CFLAGS = -O3 -Wall -std=c89 -D_BSD_SOURCE -pedantic
 TARGET = makecart
 TARGET_FLASH = flash4file
 TARGET_FLASH_SRCS = flash4file.c
-PRGS = readme.prg flash4.prg flash4file.prg ramtest.prg
+PRGS = readme.prg flash4.prg flash4file.prg ramtest.prg banktest.prg
 TARGETS = $(TARGET) $(TARGET_FLASH) $(CBM)
 
 CBM = menu-s.bin flash-s.bin flash4-s.prg $(PRGS)
