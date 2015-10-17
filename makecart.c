@@ -3,8 +3,8 @@
 #include<stdio.h>
 #include<string.h>
 #include<stdlib.h>
+#include<stdint.h>
 #include<ctype.h>
-#include"crunch.h"
 #include"readline.h"
 
 typedef uint_fast32_t addr_t;
@@ -12,32 +12,32 @@ typedef uint_fast16_t word_t;
 typedef uint_fast8_t byte_t;
 typedef uint8_t octet_t;
 
-/** Flags for the "previous entry" pointer */
-enum prevflags
+/** Directory entry type flags */
+enum typeflags
 {
   /** BASIC program */
-  mBASIC = 0x40 << 16,
-  /** Cartridge image */
-  mCartridge = 0x80 << 16,
+  mBASIC = 0x4f,
+  /** Cartridge image (the low nibble indicates the number of 8k blocks) */
+  mCartridge = 0x8f,
   /** Subdirectory */
-  mDirectory = 0xc0 << 16
+  mDirectory = 0xff
 };
-/** Flags for the "next entry" pointer: type of memory expansion */
-enum nextflags
+/** Type of memory expansion */
+enum memflags
 {
   /** 3k memory expansion */
-  m3k = 0x40 << 16,
+  m3k = 0x10,
   /** 8k (up to 24k) memory expansion */
-  m8k = 0x80 << 16,
+  m8k = 0x20,
   /** No memory expansion, or subdirectory */
-  m0k = 0xc0 << 16
+  m0k = 0x30
 };
 
 /** The name part of a menu entry */
 typedef octet_t name_t[16];
 
 /** Signifies an unknown memory address */
-enum { ADDR_UNKNOWN = (1 << 22) - 1 };
+enum { ADDR_UNKNOWN = (1 << 24) - 1 };
 
 /** Menu */
 struct menu
@@ -63,14 +63,18 @@ struct menuref
 /** Menu entry */
 struct menuent
 {
-  /** Previous entry, possibly ORed with enum prevflags */
+  /** Previous entry */
   octet_t prev[3];
-  /** Next entry, possibly ORed with enum nextflags */
+  /** Next entry */
   octet_t next[3];
+  /** Flags */
+  octet_t flags;
   /** Entry text */
   name_t name;
 };
 
+/** address of the first available ROM image page (decrementing) */
+static addr_t firstPage = 1 << 24;
 /** first and last available byte on cartridge */
 static addr_t firstAddr, lastAddr = ADDR_UNKNOWN + 1;
 /** address of previous menu entry */
@@ -118,7 +122,7 @@ static FILE*
 openCartridge (const char* name)
 {
   uint8_t buf[17];
-  const size_t cart_len = 1 << 22;
+  const size_t cart_len = 1 << 24;
   /** auto-start signature */
   static const unsigned char a0CBM[5] = { 0x41, 0x30, 0xc3, 0xc2, 0xcd };
   const char* s;
@@ -188,7 +192,7 @@ openCartridge (const char* name)
     }
     else {
       fputs (name, stderr);
-      fputs (": should be 4194304 bytes or less than 8192 bytes\n", stderr);
+      fputs (": should be 16777216 bytes or less than 8192 bytes\n", stderr);
       fclose (cart);
       cart = 0;
       return cart;
@@ -213,11 +217,11 @@ static uint_fast16_t prgStart, prgEnd;
 /** program buffer */
 static uint8_t prgData[65536];
 /** warp page of the program */
-static uint_fast8_t prgWarp;
-/** Flags for the "previous entry" pointer */
-static enum prevflags prgPrevFlags;
-/** Flags for the "next entry" pointer: type of memory expansion */
-static enum nextflags prgNextFlags;
+static uint_fast16_t prgWarp;
+/** entry type flags */
+static enum typeflags prgTypeFlags;
+/** memory type flags */
+static enum memflags prgMemFlags;
 
 /** Encode an address
  * @param buf	buffer of 3 octets
@@ -260,7 +264,7 @@ updateOffset (addr_t dest,
     return -3;
   }
 
-  encodeAddr (buf, ((addr_t) (buf[2] & 0xc0) << 16) | addr);
+  encodeAddr (buf, addr);
   if (sizeof buf != fwrite (buf, 1, sizeof buf, cart)) {
     perror ("fwrite1(updateOffset)");
     return -4;
@@ -283,8 +287,9 @@ writeSubmenu (struct menuent* ent,
   if (nextAddr > lastAddr)
     fputs ("no space left in image\n", stderr);
   else {
-    encodeAddr (ent->prev, menuPrev | mDirectory);
-    encodeAddr (ent->next, ADDR_UNKNOWN | m0k);
+    encodeAddr (ent->prev, menuPrev);
+    encodeAddr (ent->next, ADDR_UNKNOWN);
+    ent->flags = mDirectory;
 
     /* Adjust the previous menu entry pointer */
     if (menuPrev != ADDR_UNKNOWN && updateOffset (menuPrev + 3, firstAddr));
@@ -304,36 +309,153 @@ writeSubmenu (struct menuent* ent,
   return ADDR_UNKNOWN;
 }
 
-/** Close a menu entry (crunch the data)
- * @param ent	the menu item
- * @return	0 on success, nonzero on failure
+/** Copy a ROM image to a page.
+ * @param data		data buffer
+ * @param size		size of the data, in bytes
+ * @param start		start address of the data
+ * @param addr		address of the block (2 bytes)
+ * @param lineno	input line number for diagnostics
+ * @return		0 on success, nonzero on failure
  */
 static int
-closeEntry (struct menuent* ent)
+copyImage (const uint8_t* data, unsigned size, uint_fast16_t start,
+	   uint8_t* addr, unsigned lineno)
 {
-  uint_fast16_t size = prgEnd - prgStart;
-  const uint8_t* data = crunch (prgStart, prgWarp, prgData, &size);
+  uint8_t page[8192];
+
+  if (size <= 0x200 || size > sizeof page) {
+  size:
+    fprintf (stderr,
+	     "%u: unsupported cartridge image: size %u,"
+	     " start address 0x%04x\n",
+	     lineno, size, (unsigned) start);
+    return -1;
+  }
+
+  memcpy (page, data, size);
+
+  /* Pad the data to a power-of-2 size. */
+  while (size & (size - 1))
+    page[size++] = 0xff;
+
+  if (start & (size - 1))
+    goto size;
+
+  switch (start & 0xe000) {
+  default:
+    fprintf (stderr, "%u: unsupported start address 0x%04x\n",
+	     lineno, (unsigned) start);
+    return -1;
+  case 0x2000: addr[1] = 0 << 5 | 0x1c; break;
+  case 0x4000: addr[1] = 1 << 5 | 0x1c; break;
+  case 0x6000: addr[1] = 2 << 5 | 0x1c; break;
+  case 0xa000: addr[1] = 3 << 5 | 0x1c; break;
+    break;
+  }
+
+  switch (size) {
+  default:
+    assert (!"invalid size");
+    goto size;
+  case 0x400:
+    memcpy (page + 0x400, data, size);
+    memcpy (page + 0xc00, data, size);
+    memcpy (page + 0x1400, data, size);
+    memcpy (page + 0x1c00, data, size);
+  case 0x800:
+    memcpy (page + 0x800, data, size);
+    memcpy (page + 0x1800, data, size);
+  case 0x1000:
+    memcpy (page + 0x1000, data, size);
+  case 0x2000:
+    break;
+  }
+
+  firstPage -= sizeof page;
+
+  if (firstAddr >= firstPage) {
+    fprintf (stderr, "%u: out of memory for cartridge images\n", lineno);
+    return -1;
+  }
+
+  addr[0] = firstPage >> 13;
+  addr[1] |= firstPage >> 21;
+
+  if (fseek (cart, firstPage, SEEK_SET))
+    perror ("fseek(copyImage)");
+  else if (sizeof page != fwrite (page, 1, sizeof page, cart))
+    perror ("fwrite(copyImage)");
+  else
+    return 0;
+
+  return -1;
+}
+
+/** Close a menu entry.
+ * @param lineno	input line number for diagnostics
+ * @param ent		the menu item
+ * @return		0 on success, nonzero on failure
+ */
+static int
+closeEntry (unsigned lineno, struct menuent* ent)
+{
+  uint8_t addrs[8];
+  unsigned addrsize = 0;
+  uint_fast16_t size;
+  uint_fast16_t start = prgStart, end = prgEnd, warp = prgWarp;
+
   prgStart = prgEnd = 0;
-  prgWarp = 0x80;
-  if (!data)
-    fputs ("crunch failed\n", stderr);
-  else if (size > lastAddr - firstAddr - sizeof *ent)
-    fputs ("no space left in image\n", stderr);
+  prgWarp = 0x8000;
+
+  encodeAddr (ent->prev, menuPrev);
+  encodeAddr (ent->next, ADDR_UNKNOWN);
+  ent->flags = prgTypeFlags | prgMemFlags;
+
+  if (prgTypeFlags == mCartridge) {
+    const uint8_t* data = prgData;
+    size = 0;
+    for (;;) {
+      const uint_fast16_t bend = (start & ~8191) + 8192;
+      const uint_fast16_t blen = ((end > bend)
+				  ? ((warp > bend) ? bend : warp)
+				  : end) - start;
+      if (copyImage (data, blen, start, addrs + addrsize, lineno))
+	return -1;
+      data += blen;
+      start += blen;
+      addrsize += 2;
+      assert (start == end || start == warp || !(start & 8191));
+      assert (start <= end);
+      if (start >= end)
+	break;
+      if (start == warp) {
+	start = 0xa000;
+	end += start - warp;
+      }
+      ent->flags--;
+    }
+  } else {
+    size = end - start;
+    addrs[0] = start;
+    addrs[1] = start >> 8;
+    addrs[2] = end;
+    addrs[3] = end >> 8;
+    addrsize = 4;
+  }
+
+  if (size > lastAddr - firstAddr - sizeof *ent - addrsize)
+    fprintf (stderr, "%u: no space left in image\n", lineno);
   else {
-    addr_t nextAddr = firstAddr + size + sizeof *ent;
-
-    encodeAddr (ent->prev, menuPrev | prgPrevFlags);
-    encodeAddr (ent->next, ADDR_UNKNOWN | prgNextFlags);
-
     if (menuPrev != ADDR_UNKNOWN && updateOffset (menuPrev + 3, firstAddr));
     else if (fseek (cart, cartoffset + firstAddr, SEEK_SET))
       perror ("fseek(closeEntry)");
     else if (sizeof *ent != fwrite (ent, 1, sizeof *ent, cart) ||
-	     size != fwrite (data, 1, size, cart))
+	     addrsize != fwrite (addrs, 1, addrsize, cart) ||
+	     size != fwrite (prgData, 1, size, cart))
       perror ("fwrite(closeEntry)");
     else {
       menuPrev = firstAddr;
-      firstAddr = nextAddr;
+      firstAddr += size + addrsize + sizeof *ent;
       return 0;
     }
   }
@@ -386,15 +508,12 @@ addFile (const char* name,
     prgStart |= start[1] << 8;
 
     switch (prgStart) {
-    case 0x0401: prgNextFlags = m3k; break;
-    case 0x1001: prgNextFlags = m0k; break;
-    case 0x1201: prgNextFlags = m8k; break;
-    case 0x2000: case 0x3000:
-      prgNextFlags = m8k;
-      /* fall through */
-    case 0x4000: case 0x5000: case 0x6000: case 0x7000:
-    case 0xa000: case 0xb000:
-      prgPrevFlags = mCartridge;
+    case 0x0401: prgMemFlags = m3k; break;
+    case 0x1001: prgMemFlags = m0k; break;
+    case 0x1201: prgMemFlags = m8k; break;
+    case 0x2000: case 0x3000: case 0x4000: case 0x5000:
+    case 0x6000: case 0x7000: case 0xa000: case 0xb000:
+      prgTypeFlags = mCartridge;
       break;
     default:
       fprintf (stderr, "%u: %s: unsupported start address 0x%04x\n",
@@ -404,13 +523,12 @@ addFile (const char* name,
     }
 
     prgEnd = length + prgStart;
-    prgWarp = prgPrevFlags == mCartridge && prgEnd < 0x8000
-      ? (prgEnd + 0xff) >> 8
-      : 0x80;
+    prgWarp = prgTypeFlags == mCartridge && prgEnd < 0x8000
+      ? prgEnd
+      : 0x8000;
     return ent;
   }
-  else if ((!start[0] && start[1] == (uint8_t) 0xa0 &&
-	    prgEnd == (uint_fast16_t) prgWarp << 8) ||
+  else if ((!start[0] && start[1] == (uint8_t) 0xa0 && prgEnd == prgWarp) ||
 	   prgEnd == (((uint_fast16_t) start[1] << 8) | start[0])) {
     /* subsequent file */
     prgEnd += length;
@@ -561,7 +679,7 @@ processFile (FILE* file)
     if (*l == '(') { /* opening a menu definition */
       switch (menuStatus) {
       case mPopulated:
-	if (closeEntry (&menu))
+	if (closeEntry (lineno, &menu))
 	  fprintf (stderr, "%u: no space left in menu\n", lineno);
 	/* fall through */
       closeMenu:
@@ -583,7 +701,7 @@ processFile (FILE* file)
     else if (*l == ')') { /* closing a menu definition */
       switch (menuStatus) {
       case mPopulated:
-	if (closeEntry (&menu))
+	if (closeEntry (lineno, &menu))
 	  fprintf (stderr, "%u: no space left in menu\n", lineno);
 	/* fall through */
       case mOpened:
@@ -692,7 +810,7 @@ processFile (FILE* file)
 		   lineno, name);
 	  break;
 	case mPopulated:
-	  if (closeEntry (&menu))
+	  if (closeEntry (lineno, &menu))
 	    fprintf (stderr, "%u: no space left in menu\n", lineno);
 	  break;
 	}
@@ -703,13 +821,13 @@ processFile (FILE* file)
 	l = end + 1;
 	switch (*l) {
 	default:
-	  prgNextFlags = m0k;
+	  prgMemFlags = m0k;
 	  break;
 	case '3':
-	  prgNextFlags = m3k, l++;
+	  prgMemFlags = m3k, l++;
 	  break;
 	case '8':
-	  prgNextFlags = m8k, l++;
+	  prgMemFlags = m8k, l++;
 	  break;
 	case '/':
 	  if (n_ref >= ref_size) {
@@ -787,7 +905,7 @@ processFile (FILE* file)
 	  menuStatus = mOpened;
 	  goto nextLine;
 	}
-	prgPrevFlags = mBASIC;
+	prgTypeFlags = mBASIC;
 
 	if (isspace (*l))
 	  goto addFile;
@@ -806,7 +924,7 @@ processFile (FILE* file)
 	  fprintf (stderr, "%u: no menu specified\n", lineno);
 	  break;
 	case mPopulated:
-	  if (addFile (l, lineno, &menu) && !closeEntry (&menu))
+	  if (addFile (l, lineno, &menu) && !closeEntry (lineno, &menu))
 	    menuStatus = mOpened;
 	  else {
 	    fprintf (stderr, "%u: no space left in menu\n", lineno);
@@ -833,7 +951,7 @@ processFile (FILE* file)
   case mClosed:
     break;
   case mPopulated:
-    if (closeEntry (&menu))
+    if (closeEntry (lineno, &menu))
       fprintf (stderr, "%u: no space left in menu\n", lineno);
     /* fall through */
   case mOpened:

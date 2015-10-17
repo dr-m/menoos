@@ -248,7 +248,8 @@
 "Video Vermin"		vic20/roms/8k/Video Vermin.prg
 "Videomania"		vic20/roms/4k/Videomania.prg
 "Vis. Solar Syst."	vic20/roms/8k/Visible Solar System.prg
-"WackyWaitrs48896"	vic20/roms/8k/Wacky Waiters-sys48896.prg
+#the image exceeds beyond $c000
+#"WackyWaitrs48896"	vic20/roms/8k/Wacky Waiters-sys48896.prg
 )
 (
 *games

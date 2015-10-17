@@ -108,7 +108,7 @@ main (int argc, char** argv)
 
     if (c == EOF)
       break;
-    if (++ofs < 4 * 1024 * 1024)
+    if (++ofs < 16 << 20)
       continue;
     c = EOF;
     goto gotc;

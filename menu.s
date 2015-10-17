@@ -1,15 +1,13 @@
-;;; @file menu.s
-;;; Menu program for the Vic Flash Plugin
+;;; @file ultimenu.s
+;;; Menu program for the Vic UltiMem
 ;;; @author Marko Mäkelä (marko.makela@iki.fi)
-;;; The PuCrunch decompressor is based on code by Pasi Ojala (albert@cs.tut.fi)
 
 ;;; This file can be compiled with xa
 ;;; (Cross-Assembler 65xx V2.1.4h 12dec1998 (c) 1989-98 by A.Fachat)
 ;;; or xa (xa65) v2.3.5
 ;;; Written by Andre Fachat, Jolse Maginnis, David Weinehall and Cameron Kaiser
 
-;;; Copyright © 2001,2003,2005,2009,2010 Marko Mäkelä (marko.makela@iki.fi)
-;;; Copyright © 1997-2000 Pasi 'Albert' Ojala (a1bert@iki.fi)
+;;; Copyright © 2001,2003,2005,2009,2010,2015 Marko Mäkelä (marko.makela@iki.fi)
 ;;;
 ;;;     This program is free software; you can redistribute it and/or modify
 ;;;     it under the terms of the GNU General Public License as published by
@@ -26,14 +24,11 @@
 ;;;     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 
 NAMEBYTES = 16			; 16 bytes per file name
-DIRENTSIZE	= 6+NAMEBYTES	; size of a directory entry in bytes
+DIRENTSIZE	= 7+NAMEBYTES	; size of a directory entry in bytes
 cBg		= 8	; background colour
 cBgS		= $6e	; background for selected entry
 cFg		= 1	; foreground colour
 cFgD		= 7	; foreground colour for subdirectory entry
-
-LZPOS	= $9e		; 2 ZeroPage temporaries
-table	= $200		; RLE table
 
 mout	= $d1			; pointer for writing menu characters
 cout	= $c3			; pointer for colourising menu entries
@@ -43,22 +38,19 @@ tmpos	= $f9			; temporary position, 24 bits
 menupos	= $fc			; menu position, 24 bits
 pagesiz	= $ff			; page size in bytes is MENULINES / 2
 
-bankreg	= $9800	; ROM bank switching register (A20..A13, default value $00)
-cfgreg	= $9801	; configuration register (default value $40)
-	;; b7 == 1 => I/O2 disabled until RESET
-	;; b6 == 1 => BLK5 write protect (default)
-	;; b5 == 1 => RAM at BLK5 (instead of ROM)
-	;; b4 => 0=3k (RAM1-3), 1=8k (BLK1)
-	;; b3 == 1 => master RAM enable (BLK2,BLK3 is always enabled)
-	;; b0 => A21
-cfg0k	= $20			; select 0k RAM
-cfg3k	= $28			; select 3k RAM
-cfg8k	= $38			; select 8k+ RAM
-cfg_wp	= $40			; BLK5 write protect flag
-cfg_dis	= $80			; configuration register disable
-
-bankdef	= $00			; default Flash ROM bank
-cfgdef	= $40			; default configuration
+ultimem	= $9bf0			; UltiMem registers
+ultimem_cfg = ultimem		; UltiMem configuration register
+ultimem_cfg_dis = $80		; disable the UltiMem registers
+ultimem_cfg_reset = $40		; assert RESET for one clock cycle
+ultimem_cfg_led = 1		; UltiMem LED
+ultimem_ioram = ultimem + 1	; 00|I/O3|I/O2|RAM123 config
+ultimem_blk = ultimem + 2	; BLK5|BLK3|BLK2|BLK1 config
+ultimem_ram = ultimem + 4	; RAM123 address register (lo/hi)
+ultimem_io = ultimem + 6	; I/O2 and I/O3 address register (lo/hi)
+ultimem_blk1 = ultimem + 8	; BLK1 address register (lo/hi)
+ultimem_blk2 = ultimem + 10	; BLK2 address register (lo/hi)
+ultimem_blk3 = ultimem + 12	; BLK3 address register (lo/hi)
+ultimem_blk5 = ultimem + 14	; BLK5 address register (lo/hi)
 
 *	= $a000
 image_start
@@ -78,222 +70,6 @@ menuvec
 	.byte 3, 0, 1		; The freemem pointer takes 3 bytes.
 ;	.word rootmenu-$a000	; 24-bit vector to the first menu entry
 ;	.byte 0
-
-;;; PuCrunch decruncher code starts
-block_stack
-bitstr	= $f8
-esc	= $f9
-*	= $fa
-block_stack_
-
-OUTPOS = *+1		; ZP
-putch	sta $aaaa	; ** parameter
-	inc OUTPOS	; ZP
-	bne putch0
-	inc OUTPOS+1	; ZP
-	pha
-OUTWARP = *+1
-	lda #$aa	; ** parameter
-	eor OUTPOS+1
-	bne putch00
-	lda #$a0
-	sta OUTPOS+1
-putch00	pla
-putch0	dex
-	rts
-
-	;; the entry point
-	;; .X = memory bank (to be written to bankreg)
-	;; .V = 0
-decrunch
-	stx bankreg
-	bvc main	; branch always
-newesc	ldy esc		; remember the old code (top bits for escaped byte)
-escB0	ldx #2		; ** PARAMETER	0..8
-	jsr getchkf	; get & save the new escape code
-	sta esc
-	tya		; pre-set the bits
-	; Fall through and get the rest of the bits.
-noesc	ldx #6		; ** PARAMETER	8..0
-	jsr getchkf
-	jsr putch	; output the escaped/normal byte
-	; Fall through and check the escape bits again
-main	ldy #0		; Reset to a defined state
-	tya		; A = 0
-escB1	ldx #2		; ** PARAMETER	0..8
-	jsr getchkf	; X = 0
-	cmp esc
-	bne noesc
-	; Fall through to packed code
-
-	jsr getval	; X = 0
-	sta LZPOS	; xstore - save the length for a later time
-	lsr		; cmp #1	; LEN == 2 ? (A is never 0)
-	bne lz77	; LEN != 2	-> LZ77
-	;tya		; A = 0
-
-	jsr getbit	; X = 0
-	bcc lz77_2	; A=0 -> LZPOS+1
-	; e..e01
-	jsr getbit	; X = 0
-	bcc newesc	; e..e010
-	; e..e011
-	iny		; Y is 1 bigger than MSB loops
-	jsr getval	; Y is 1, get len, X = 0
-	sta LZPOS	; xstore - Save length LSB
-mg1	cmp #64		; ** PARAMETER 63-64 -> C clear, 64-64 -> C set..
-	bcc chrcode	; short RLE, get bytecode
-
-longrle	ldx #2		; ** PARAMETER	111111xxxxxx
-	jsr getbits	; get 3/2/1 more bits to get a full byte, X = 0
-	sta LZPOS	; xstore - Save length LSB
-
-	jsr getval	; length MSB, X = 0
-	tay		; Y is 1 bigger than MSB loops
-
-chrcode	jsr getval	; Byte Code, X = 0
-	tax		; this is executed most of the time anyway
-	lda table-1,x	; Saves one jump if done here (loses one txa)
-
-	cpx #32		; 31-32 -> C clear, 32-32 -> C set..
-	bcc dorle0	; 1..31, we got the right byte from the table
-
-	; Ranks 32..64 (11111°xxxxx), get byte..
-	txa		; get back the value (5 valid bits)
-	ldx #3
-	jsr getbits	; get 3 more bits to get a full byte, X = 0
-
-dorle0	ldx LZPOS	; xstore - get length LSB
-	inx		; adjust for cpx#$ff;bne -> bne
-dorle	jsr putch	;+dex
-	bne dorle	; xstore 0..255 -> 1..256
-	dey
-	bne dorle	; Y was 1 bigger than wanted originally
-mainbeq	beq main	; reverse condition -> jump always
-
-eof	ldx #bankdef
-	stx bankreg	; A20..A13=0
-	ldx #cfgdef
-	stx cfgreg	; A21=0
-	rts
-
-lz77	jsr getval	; X = 0
-mg21	cmp #127	; ** PARAMETER	Clears carry (is maximum value)
-	beq eof
-
-	sbc #0		; C is clear -> subtract 1  (1..126 -> 0..125)
-elzpb	ldx #0		; ** PARAMETER (more bits to get)
-	jsr getchkf	; clears Carry, X = 0
-
-lz77_2	sta LZPOS+1	; offset MSB
-	ldx #8
-	jsr getbits	; clears Carry, X = 0
-	; Note, it is already eored in the compressor..
-	;eor #255	; offset LSB 2's complement -1 (i.e. -X = ~X+1)
-	adc OUTPOS	; -offset -1 + curpos (C is clear)
-	ldx LZPOS	; xstore = LZLEN (read before it's overwritten)
-
-	sta LZPOS
-	lda OUTPOS+1
-	sbc LZPOS+1	; takes C into account
-	sta LZPOS+1	; copy X+1 number of chars from LZPOS to OUTPOS
-	;ldy #0		; Y was 0 originally, we don't change it
-
-	inx		; adjust for cpx#$ff;bne -> bne
-lzloop	lda (LZPOS),y	; using abs,y is 3 bytes longer, only 1 cycle/byte faster
-	iny		; Y does not wrap because X=0..255 and Y initially 0
-	jsr putch	;+dex
-	bne lzloop	; X loops, (256,1..255)
-	beq mainbeq
-
-; getval => Gets a 'static huffman coded' value
-; ** Scratches X, returns the value in A **
-getval	inx		; X <- 1
-	txa		; set the top bit (value is 1..255)
-gv0	jsr getbit
-	bcc getchk	; got 0-bit
-	inx
-mg	cpx #7		; ** PARAMETER unary code maximum length + 1
-	bne gv0
-	beq getchk	; inverse condition -> jump always
-
-; getbits => Gets X bits from the stream
-; ** Scratches X, returns the value in A **
-getbits	jsr getbit
-	rol
-getchk	dex
-getchkf	bne getbits
-	clc
-	rts
-block_stack_end
-*	= block_stack_end - block_stack_ + block_stack
-block_stack2
-*	= block_stack_end
-block_stack2_
-getbit	asl bitstr
-	bne gbend
-getnew	pha
-INCFG = *+1
-	lda #cfgdef
-	sta cfgreg	; select Flash ROM at BLK5
-INPOS = *+1
-	lda $aaaa	; ** PARAMETER
-	rol		; Shift out the next bit and
-			; shift in C=1 (last bit marker)
-	sta bitstr	; bitstr initial value = $80 == empty
-	inc INPOS	; increment bits A0..A12
-	bne getnew0
-	inc INPOS+1
-	bit INPOS+1
-	bvs getnewpage	; A0..A12 wrapped around => increment A13..A20
-getnew0
-INCFG1 = *+1
-	lda #cfgdef
-	sta cfgreg	; select RAM at BLK5
-	pla
-gbend	rts
-block_stack2_end
-*	= block_stack2_end - block_stack2_ + block_stack2
-
-block_temp
-*	= table+31
-block_temp_
-	;; get a new page of data
-getnewpage
-	lda #$a0	; reset the address to $a000
-	sta INPOS+1
-	inc bankreg	; increment the bank
-	bne getnew0
-	inc INCFG	; toggle A21
-	bne getnew0	; branch always
-	;; read a byte from the compressed stream, expect C=1, return C=1
-getbyt
-INBANK = *+1
-	lda #0
-	sta bankreg
-	jsr getnew
-	lda bankreg
-	sta INBANK
-	lda #0
-	sta bankreg
-	lda #cfgdef
-	sta cfgreg	; select Flash ROM at BLK5
-	lda bitstr
-	ror
-	rts
-;;; PuCrunch decruncher code ends
-block_temp_end
-*	= block_temp_end - block_temp_ + block_temp
-
-;;; Trampoline code for starting the decompressed program
-block_reset
-*	= $100
-block_reset_
-	lda #cfgdef		; parameter
-	sta cfgreg		; change the memory configuration
-	rti
-block_reset_end
-*	= block_reset_end - block_reset_ + block_reset
 
 ;;; Constants for the menu interface, for both PAL and NTSC
 FIRST_LINE	= 28	; first visible raster line
@@ -327,6 +103,7 @@ COLORSTART	= $9600	; start of menu in color memory
 MENUEND_P	= MENULINES_P * MENUWIDTH + MENUSTART
 MENUEND_N	= MENULINES_N * MENUWIDTH + MENUSTART
 
+bstart	= $2b	 	; start of BASIC program text
 bend	= $2d		; end of basic program text
 membot	= $282		; start page of BASIC RAM
 memtop	= $284		; end page of BASIC RAM
@@ -355,6 +132,17 @@ resetmem
 	sta $900e		; mute the audio
 	sta $9002		; blank the screen (zero columns)
 	.(
+	ldx #13
+loop	sta ultimem_blk,x	; initialize the UltiMem registers
+	dex
+	bne loop
+	ldx #ultimem_cfg_led
+	stx ultimem_cfg		; light up the LED
+	sta ultimem_ioram	; nothing at RAM123, I/O2, I/O3
+	ldx #$50
+	stx ultimem_blk		; ROM at BLK5,BLK3
+	.)
+	.(
 	ldx #$a
 loop	sta $9132,x		; initialize the VIA registers
 	dex
@@ -380,6 +168,7 @@ reset
 	txs			; initialize the stack pointer
 	jsr resetmem
 	;; check whether a key is pressed
+	tay			; UltiMem registers enabled, LED off
 	ldx $9120
 	inx
 	.(
@@ -432,8 +221,18 @@ tvinit	sta $9003		; MENULINES lines of 8 pixels high characters
 	lsr
 	lsr
 	sta pagesiz
-
 	jsr $ff8a		; initialize the KERNAL jump vectors
+	.(
+	lda #<irq_p
+	ldx #>irq_p
+	ldy $9000
+	cpy #SCREENLEFT_P
+	beq setirq
+	lda #<irq_n
+	ldx #>irq_n
+setirq	sta $314
+	stx $315
+	.)
 	lda #>MENUSTART
 	sta screen
 	jsr $e536		; initialize the KERNAL screen and keyboard
@@ -442,27 +241,10 @@ tvinit	sta $9003		; MENULINES lines of 8 pixels high characters
 	sta mode		; disable upper/lower case changes (shift+c=)
 
 	;; copy the auxiliary code
-	.(
-	ldx #block_temp_end-block_temp_
-loop	lda block_temp-1,x
-	sta block_temp_-1,x
-	dex
-	bne loop
-	.)
-	.(
-	ldx #block_stack2_end-block_stack2_
-loop	lda block_stack2-1,x
-	sta block_stack2_-1,x
-	dex
-	bne loop
-	.)
-	.(
-	ldx #irq_end-irq
-loop	lda irq_start-1,x
-	sta !irq-1,x		; prohibit zero page addressing
-	dex
-	bne loop
-	.)
+	lda #$ad		; lda
+	sta INPOS-1
+	lda #$60		; rts
+	sta INPOS+2
 	.(
 	ldx #3
 loop	lda menuvec-1,x		; select the first entry of the root menu
@@ -480,10 +262,6 @@ vblank	cmp $9004
 	sta $9002		; 16 characters per line, screen address $1e00
 	lda #$40
 	sta $912b		; enable Timer A free run on VIA 1
-	lda #<irq		; set the raster IRQ routine pointer
-	sta $314
-	lda #>irq
-	sta $315
 	rts
 
 	;; PAL mode
@@ -514,14 +292,14 @@ fine	lda $9003
 delay	dex			; wait x*5 cycles
 	bne delay
 #if (*/256) - (delay/256)
-#echo "error: page boundary crossed, timing affected"
+#error "page boundary crossed, timing affected"
 #endif
 	cmp $9003
 	beq * + 2
 	dey
 	bne fine
 #if (*/256) - (fine/256)
-#echo "error: page boundary crossed, timing affected"
+#error "page boundary crossed, timing affected"
 #endif
 	.)
 
@@ -535,12 +313,6 @@ tvntsc	lda #MENULINES_N * 2
 	ldx #SCREENTOP_N
 	ldy #SCREENLEFT_N
 	jsr tvinit
-
-	;; adjust the time constants in the IRQ handler
-	lda #<TIMER_VALUE_N - 49 - 32 + VIA_RELOAD_TIME
-	sta IRQ_TIMER_VALUE
-	lda #LINECYCLES_N * 8 / 5
-	sta IRQ_LINECYCLES
 
 	;; synchronise with the screen
 	.(
@@ -563,14 +335,14 @@ fine	ldx $9003
 delay	dex
 	bne delay
 #if (*/256) - (delay/256)
-#echo "error: page boundary crossed, timing affected"
+#error "page boundary crossed, timing affected"
 #endif
 	cmp $9003
 	beq * + 2
 	dey
 	bne fine
 #if (*/256) - (fine/256)
-#echo "error: page boundary crossed, timing affected"
+#error "page boundary crossed, timing affected"
 #endif
 	.)
 
@@ -579,13 +351,13 @@ delay	dex
 	ldy #LINECYCLES_N / 5 - 1
 
 tvstart
-#if (bnetvst/256) - (tvstart / 256)
-#echo "error: page boundary crossed, timing affected"
+#if (bnetvst / 256) - (tvstart / 256)
+#error "page boundary crossed, timing affected"
 #endif
 	dey
 	bne * - 1
 #if (*/256) - ((*-3) / 256)
-#echo "error: page boundary crossed, timing affected"
+#error "page boundary crossed, timing affected"
 #endif
 	sta $9126		; load the timer low byte latch
 	stx $9125		; start Timer A
@@ -663,6 +435,7 @@ nogo	tax
 	cpx #$db
 	bcs noch
 	;; upper-case character => move up until entry starts with char
+	;; if at start, move to end
 uch	jsr prev
 	bcs end
 	and #$3f
@@ -677,66 +450,70 @@ lch	jsr next
 	eor mbits
 	bne lch
 	beq bequpdate
-noch	cpx #$3
+noch	ldy #0			; UltiMem registers enabled, LED off
+	cpx #$3
 	beq boot0k		; stop => reset to unexpanded VIC-20
 	cpx #$33
 	beq boot3k		; 3 => reset to 3k expanded VIC-20
 	cpx #$38
 	beq boot8k		; 8 => reset to 8k+ expanded VIC-20
-	ldy #cfg0k|cfg_wp|cfg_dis
-	cpx #$83		; shift+stop => reset to unexpanded, disable
-	beq boot_k
-	ldy #cfg3k|cfg_wp|cfg_dis
+	ldy #ultimem_cfg_dis	; UltiMem registers disabled, LED off
+	cpx #$83
+	beq boot0k		; shift+stop => reset to unexpanded, disable
 	cpx #$23		; shift+3 => reset to 3k expanded, disable
-	beq boot_k
-	ldy #cfg8k|cfg_wp|cfg_dis
-	cpx #$28		; shift+8 => reset to 8k expanded, disable
-	beq boot_k
+	beq boot3k
+	cpx #$28
+	beq boot8k		; shift+8 => reset to 8k expanded, disable
 	jmp getchar
 	.)
 
-	;; select the memory configuration
-	;; RAM at BLK5
-boot0k	ldy #cfg0k		; also RAM disable
-	.byte $2c
-boot3k	ldy #cfg3k		; also RAM enable, RAM[1-3] select
-	.byte $2c
-boot8k	ldy #cfg8k		; also RAM enable, BLK1 select
-boot_k	;; select the memory configuration in Y (for disabling I/O)
-	sei
-	jsr cpreset
+	;; Boot into BASIC, with ultimem_cfg=Y
+boot8k	ldx #$6a		; BLK5 ROM, BLK1..3 RAM
+	stx ultimem_blk
+	ldx #1
+	stx ultimem_blk2
+	inx
+	stx ultimem_blk3
+	bne boot		; branch always
+boot3k	ldx #2			; 3k RAM, nothing at I/O2, I/O3
+	stx ultimem_ioram
+boot0k	ldx #$40		; BLK5 ROM only
+	stx ultimem_blk
+boot	jsr cpreset
 	stx $9002		; blank the screen (zero columns)
+	sty reset_cfg
+	lda ultimem_blk
+	and #$3f
+	sta reset_blk
 	lda #>creset
 	pha
 	lda #<creset
 	pha			; jump address
 	lda #4
 	pha			; Interrupt flag set, others clear
-	tya
-	and #$ff-cfg_dis-cfg_wp	; mask out the disable bits
-	tay
-	lda #$20
+	lda #>$2000
 	sta $c2			; end of RAM, normally at $2000
-	lda #$1e		; A => screen at $1e00
-	ldx #$10		; X => BASIC at $1000
-	stx $97			; start of RAM, normally at $1000
-	cpy #cfg0k		; cf. boot0k
+	lda #>$1e00		; A => screen at $1e00
+	ldx #>$1000		; X => BASIC at $1000
+	.(
+	ldy ultimem_ioram	; cf. boot3k
+	bne bexp3k
+	ldy reset_blk		; cf. boot8k
 	beq bexp0k
-	cpy #cfg3k		; cf. boot3k
-	beq bexp3k
 	;; expanded 8k+
 	txa			; A => screen at $1000
-	ldx #$12		; X => BASIC at $1200
-	ldy #$80		; Y => BASIC ends at $8000
+	ldx #>$1200		; X => BASIC at $1200
+	ldy #>$8000		; Y => BASIC ends at $8000
 	sty $c2			; end of RAM at $8000
 	bne bptrset		; branch always
 bexp3k	;; expanded 3k
-	ldx #$04		; X => BASIC at $0400
-	stx $97			; start of RAM at $0400
+	ldx #>$0400		; X => BASIC at $0400
 bexp0k	tay			; Y => BASIC ends at $1e00
 bptrset	sta screen
+	stx $97
 	stx membot
 	sty memtop
+	.)
 	jmp block_reset_
 
 	;; display the menu, centered at the current entry (menupos)
@@ -865,7 +642,6 @@ println	ldy #0
 	sta (mout),y		; the first character is in A
 	.(
 	lda typefl
-	and typefl+1
 	asl
 	bcc notdir
 	bpl notdir
@@ -910,7 +686,6 @@ prev2	sta tmpos
 	sta tmpos+1
 	jsr getbyt
 	sta tmpos+2
-	ora #$c0		; mask the status bits
 	.(
 	eor #$ff
 	bne nonempty
@@ -934,65 +709,107 @@ nonempty
 curr	jsr getbyt1		; skip the prev and next links
 	jsr getbyt
 	jsr getbyt
-	sta typefl		; store the MSB of prev link
 	jsr getbyt
 	jsr getbyt
 	jsr getbyt
-	sta typefl+1		; store the MSB of next link
+	jsr getbyt
+	sta typefl		; store the flags
 	jsr getbyt		; read the first byte of the menu entry
 	clc
 	rts			; return the first byte of the menu entry
 
-	;; convert the address and read the first character to A, set C=1
+	;; convert the address and read the first character to A
 getbyt1	lda menupos
 	sta INPOS
 	lda menupos+1
-	sta tmpos
+	sta ultimem_blk3
 	and #$1f
-	ora #$a0
+	ora #$60
 	sta INPOS+1
 	lda menupos+2
-	asl tmpos
-	rol
-	asl tmpos
-	rol
-	asl tmpos
-	rol
-	sta INBANK
-	lda #(cfgdef/2)+$80	; set C=1 after rol
-	rol
-	sta INCFG
-	jmp getbyt
-
-	;; raster interrupt handler (in RAM to avoid bank switching)
-irq_start
-	*	= $100
-	;; IRQ handler
-irq	lda $9124	; get the Timer A value
-	sec		; (42 + 32 to 49 + 32 cycles delay at this stage)
-IRQ_TIMER_VALUE = *+1
-	sbc #<TIMER_VALUE_P - 49 - 32 + VIA_RELOAD_TIME
-IRQ_LINECYCLES = *+1
-	ldx #LINECYCLES_P * 8 / 5 ; delay to wait between changing colours
-	cmp #8	; are we more than 7 cycles ahead of time?
-	bcc save8
-	pha	; yes, spend 8 extra cycles
+	lsr
+	ror ultimem_blk3
+	lsr
+	ror ultimem_blk3
+	lsr
+	ror ultimem_blk3
+	lsr
+	ror ultimem_blk3
+	lsr
+	ror ultimem_blk3
+	sta ultimem_blk3+1
+	;; read a byte from the ROM via BLK3
+getbyt
+	jsr INPOS-1		; read the byte
+	.(
+	inc INPOS
+	bne gotbyt
+	inc INPOS+1
+	bpl gotbyt
+	pha
+	lda #>$6000		; wrap around to the start of BLK3
+	sta INPOS+1
 	pla
-	and #7	; and reset the high bit
+	inc ultimem_blk3
+	bne gotbyt
+	inc ultimem_blk3+1
+gotbyt
+	.)
+	rts
+
+	;; raster interrupt handler for 6560-101 (NTSC-M)
+irq_n	lda $9124	; get the Timer A value
+	sec		; (42 + 32 to 49 + 32 cycles delay at this stage)
+	sbc #<TIMER_VALUE_N - 49 - 32 + VIA_RELOAD_TIME
+	ldx #LINECYCLES_N*9/5-1	; delay to wait between changing colours
+bneirqt	bne irqt		; branch always
+	;; raster interrupt handler for 6561 (PAL-[BGI])
+irq_p	sec		; (42 + 32 to 49 + 32 cycles delay at this stage)
+	lda $9124	; get the Timer A value
+	sbc #<TIMER_VALUE_P - 49 - 32 + VIA_RELOAD_TIME
+	ldx #LINECYCLES_P*9/5-1	; delay to wait between changing colours
+	;; now it has taken a fixed amount of cycles since the IRQ event
+irqt	cmp #8		; are we more than 7 cycles ahead of time?
+#if (bneirqt / 256) - (irqt / 256)
+#error "page boundary crossed, timing affected"
+#endif
+	.(
+saving8	bcc save8
+	pha		; yes, spend 8 extra cycles
+	pla
+	and #7		; and reset the high bit
 save8	cmp #4
-	bcc save4
-	bit $24	; waste 4 cycles
+#if (saving8 / 256) - (save8 / 256)
+#error "error: page boundary crossed, timing affected"
+#endif
+saving4	bcc save4
+	bit $24		; waste 4 cycles
 	and #3
-save4	cmp #2	; spend the rest of the cycles
+save4	cmp #2		; spend the rest of the cycles
+#if (saving4 / 256) - (save4 / 256)
+#error "page boundary crossed, timing affected"
+#endif
+	.)
+#if (* / 256) - ((*+2) / 256)
+#error "page boundary crossed, timing affected"
+#endif
 	bcs *+2
+#if (* / 256) - ((*+2) / 256)
+#error "page boundary crossed, timing affected"
+#endif
 	bcs *+2
 	lsr
+#if (* / 256) - ((*+2) / 256)
+#error "page boundary crossed, timing affected"
+#endif
 	bcs *+2
-	;; now it has taken a fixed amount of cycles since the IRQ event
 	lda #cBgS
 	sta $900f
 	lda #cBg
 	dex
+#if (* / 256) - ((*-1) / 256)
+#error "page boundary crossed, timing affected"
+#endif
 	bne *-1
 	sta $900f
 	jsr $ff9f	       ; read the keyboard
@@ -1002,30 +819,9 @@ save4	cmp #2	; spend the rest of the cycles
 	tax
 	pla
 	rti
-irq_end
-*	= irq_end - irq + irq_start
-
-	;; routine to invalidate an a0CBM cartridge auto-start signature
-	;; just before invoking decrunch
-invalidate_start
-	*	= $100
-invalidate
-	.(
-	ldy cfgreg
-	lda #cfg0k
-	sta cfgreg		; enable writeable RAM at BLK5
-	jsr $fd3f		; check if a signature is present
-	bne done
-	stx $a008		; invalidate the auto-start signature
-done	sty cfgreg
-	rts
-	.)
-invalidate_end
-*	= invalidate_end - invalidate + invalidate_start
-
 	;; select a subdirectory
-subdir	lda #DIRENTSIZE-1
-	adc menupos		; C=1
+subdir	lda #DIRENTSIZE
+	adc menupos		; C=0
 	sta menupos
 	lda menupos+1
 	adc #0
@@ -1048,48 +844,47 @@ nolaunch
 	pla			; discard the keypress ($0d or $8d)
 	jmp update
 
-	;; Uncrunch and launch the current program (at menupos)
+	;; Launch the current program (at menupos)
 launch	pha			; remember the keypress ($0d or $8d)
 	jsr curr
-	.(
 	lda typefl
-	asl
-	bcc nosubdir
-	bpl dolaunch		; 10=cartridge
-				; 11=subdirectory if typefl+1=11
-	bit typefl+1		; check the memory expansion bits
-	bpl nolaunch
-	bvs subdir		; 11=ok for subdirectory
-	bvc nolaunch
-nosubdir
-	bpl nolaunch		; 00=reserved
-				; 01=BASIC program
-	bit typefl+1
-	bmi dolaunch		; 10=24k, 11=no expansion
-	bvc nolaunch		; 00=reserved
-dolaunch
-	.)
-	sei
-	asl
-	lda typefl+1
-	php			; C=1 if BASIC program, C=0 if cartridge
-	pha
-	;; Invalidate any a0CBM cartridge auto-start signature, so
-	;; that we can load images that lack the signature and
-	;; partially overwrite a previously loaded cartridge image.
-	ldx #invalidate_end-invalidate
+	eor #$ff
+	beq subdir
 	.(
-loop	lda invalidate_start-1,x
-	sta !invalidate-1,x	; prohibit zero page addressing
+	ldx #NAMEBYTES-1
+loop	jsr getbyt		; skip the rest of the file name
 	dex
 	bne loop
 	.)
-	jsr invalidate
-	;; copy the decruncher code
+	lda #$30
 	.(
-	ldx #block_stack_end-block_stack_
-loop	lda block_stack-1,x
-	sta !block_stack_-1,x	; prohibit zero page addressing
+	bit typefl
+	beq nolaunch		; memory expansion bits 00 are reserved
+	bvs basic
+	bpl nolaunch		; type flags 00 are not allowed
+	jmp startcart
+
+basic	bmi nolaunch		; type flags 11 are not allowed
+	lda typefl
+	eor #$ff
+	and #$0f
+	bne nolaunch		; all reserved bits must be 0
+	.)
+	;; Set the start and end address
+	jsr getbyt
+	tay			; LSB of the start address
+	jsr getbyt
+	pha			; MSB of the start address
+	jsr getbyt
+	sta bend
+	jsr getbyt
+	sta bend+1
+
+	sei
+	.(
+	ldx #copy_end-copy	; copy the copying routine to RAM
+loop	lda copy_-1,x
+	sta !copy-1,x		; avoid zeropage addressing
 	dex
 	bne loop
 	.)
@@ -1097,115 +892,67 @@ loop	lda block_stack-1,x
 	lda #$7f
 	sta $913d		; disable VIA interrupts
 	sta $913e		; acknowledge VIA interrupts
+	pla
+	sta OUT_HI		; MSB of the output address
 
-	;; Set the start address of the compressed data
+	;; switch the addresses from BLK3 to BLK5
+	lda #>$c000
+	eor INPOS+1
+	sta INPOS+1
+	lda ultimem_blk3
+	sta copy_blk_lo
+	lda ultimem_blk3+1
+	sta copy_blk_hi
+
 	.(
-	sec			; getbyt needs C=1
-	ldx #NAMEBYTES
-loop	jsr getbyt		; skip the rest of the encoded file name
-	dex
-	bne loop
+	ldx #$40		; flash at BLK5; other BLK disabled (jsr copy)
+	lda typefl
+	and #$30		; memory expansion bits
+	cmp #$20		; 8k+?
+	bcc use3k
+	bne copyit		; unexpanded
+
+	;; 8k+ (24k) RAM
+	inc ultimem_blk2
+	lda #2
+	sta ultimem_blk3
+	ldx #$6a		; flash at BLK5; RAM at BLK1..BLK3
+	bne copyit		; branch always
+use3k	lda #2			; 3k RAM, nothing at I/O2, I/O3
+	sta ultimem_ioram
+copyit	txa
+	pha
+	jsr copy_start		; copy from flash to RAM
 	.)
+	jsr cpreset		; copy the trampoline code for starting
 
-	sta OUTWARP		; end address high of first output block
-	jsr getbyt
-	sta esc			; starting escape
-
-	jsr getbyt		; read startAddr
-	sta OUTPOS
-	jsr getbyt
-	sta OUTPOS+1
-	jsr getbyt		; read # of escape bits
-	sta escB0+1
-	sta escB1+1
-	lda #8			; C=1 after getbyt
-	sbc escB1+1
-	sta noesc+1		; 8-escBits
-
-	jsr getbyt
-	sta mg+1		; maxGamma + 1
-	lda #9			; C=1 after getbyt
-	sbc mg+1		; 8 - maxGamma == (8 + 1) - (maxGamma + 1)
-	sta longrle+1
-	jsr getbyt
-	sta mg1+1		; (1<<maxGamma)
-	asl
-	clc
-	sbc #0
-	sta mg21+1		; (2<<maxGamma) - 1
-	jsr getbyt
-	sta elzpb+1
-
-	jsr getbyt		; rleUsed
-	ldx #0
+	pla
+	and #$3f		; nothing mapped at BLK5
 	tay
-	.(
-loop	beq done		; Y == 0 ?
-	jsr getbyt
-	sta table,x		; initialize the RLE table
-	inx
-	dey
-	bne loop
-done	.)
-	lda #$80
-	sta bitstr
-	pla			; memory expansion type (typefl+1)
-	asl			; => 01=3k, 10=24k, 11=no expansion
-	bcc use3k		; 00 or 01
-	bpl use8k		; 10
-use0k	lda #cfg0k
-	.byte $2c
-use3k	lda #cfg3k
-	.byte $2c
-use8k	lda #cfg8k
-	sta INCFG1
-	ldx INBANK
-	clv
-	jsr decrunch
-	lda OUTPOS
-	sta bend		; copy the end address
-	lda OUTPOS+1
-	sta bend+1
-	plp			; C=1 if BASIC program, C=0 if cartridge
+	sty reset_blk
+
 	pla			; the keypress ($0d or $8d)
 	and #$80
-	beq use_no_dis
-	lda #cfg_dis|cfg_wp	; I/O disable and BLK5 write protect
-use_no_dis
-	ora INCFG1		; disable the I/O register on Shift+RETURN
-	tay
-	jsr cpreset		; copy the trampoline code for starting
-	bcs ibasic		; C=1 if BASIC program, C=0 if cartridge
-	;; auto-start cartridge => jump to the normal RESET routine
-	lda #>oreset
-	pha
-	lda #<oreset
-	pha			; start address
-	lda #4			; Interrupt flag set, others clear
-	bcc invoke		; branch always
-	;; not an auto-start cartridge
-ibasic	tya
-	and #$ff-cfg_dis-cfg_wp	; mask out the disable bits
-	tay
-	lda #$20
-	sta $c2			; end of RAM, normally at $2000
-	lda #$1e		; A => screen at $1e00
-	ldx #$10		; X => BASIC at $1000
-	stx $97			; start of RAM, normally at $1000
-	cpy #cfg0k		; cf. use0k
+	sta reset_cfg		; disable the UltiMem registers on Shift+RETURN
+
+	tya
+	bne lexp8k		; some BLK is mapped
+	;; unexpanded or 3k
+	ldx #>$0400		; BASIC at $0400 (3k)
+	lda ultimem_ioram
 	beq lexp0k
-	cpy #cfg3k		; cf. use3k
-	beq lexp3k
-	;; expanded 8k+
-	txa			; A => screen at $1000
-	ldx #$12		; X => BASIC at $1200
-	ldy #$80		; Y => BASIC ends at $8000
-	sty $c2			; end of RAM at $8000
+	.byte $2c
+lexp0k	ldx #>$1000		; BASIC at $1000 (unexpanded)
+	stx $97			; start of RAM
+	lda #$20
+	sta $c2			; end of RAM at $2000
+	lda #>$1e00		; A => screen at $1e00
+	tay			; Y => BASIC ends at $1e00
 	bne lptrset		; branch always
-lexp3k	;; expanded 3k
-	ldx #$04		; X => BASIC at $0400
-	stx $97			; start of RAM at $0400
-lexp0k	tay			; Y => BASIC ends at $1e00
+lexp8k	lda #>$1000		; A => screen at $1000
+	ldx #>$1200		; X => BASIC at $1200
+	ldy #>$8000		; Y => BASIC ends at $8000
+	sty $c2			; end of RAM at $8000
 lptrset	sta screen
 	stx membot
 	sty memtop
@@ -1215,8 +962,8 @@ lptrset	sta screen
 	jsr $e518		; initialize the screen
 	jsr $e45b		; initialize jump vectors for BASIC
 	jsr $e3a4		; initialize zero page for BASIC
-	lda $2b
-	ldy $2c
+	lda bstart
+	ldy bstart+1
 	jsr $c408		; check memory overlap
 	jsr $c659		; CLR
 
@@ -1228,21 +975,146 @@ lptrset	sta screen
 invoke	pha			; status register
 	jmp block_reset_
 
-	;; clear the low RAM, copy the RESET code, setting Y to cfgreg,
+;;; Code for copying an image from flash (BLK5) to RAM
+copy_
+INPOS = $101
+copynext= INPOS-1
+;	lda $ffff		; PARAMETER
+*	= INPOS+2
+OUT_HI = *+2
+copy	sta $ff00,y		; PARAMETER
+	.(
+	inc INPOS
+	bne inc_in
+	inc INPOS+1
+	bit INPOS+1
+	bvc inc_in		; INPOS < $c000
+	lda #>$a000
+	sta INPOS+1
+	inc ultimem_blk5
+	bne inc_in
+	inc ultimem_blk5+1
+inc_in	iny
+	bne inc_out
+	inc OUT_HI
+inc_out	cpy bend
+	.)
+	bne copynext
+	lda OUT_HI
+	eor bend+1
+	bne copynext
+	sta ultimem_blk5	; A=0
+	sta ultimem_blk5+1	; A=0
+	stx ultimem_blk		; ROM at BLK5
+	rts
+copy_start
+	sta ultimem_blk
+copy_blk_lo = *+1
+	lda #$ff
+	sta ultimem_blk5
+copy_blk_hi = *+1
+	lda #$ff
+	sta ultimem_blk5+1
+	jmp copynext
+copy_end
+*	= copy_end - copy + copy_
+
+	;; cartridge image
+startcart
+	.(
+	ldx #launchcart_end - launchcart
+loop	lda launchcart_-1,x
+	sta launchcart-1,x
+	dex
+	bne loop
+	.)
+	txa			; X=0
+	ldx #15
+	.(
+loop	sta ultimem_l,x
+	dex
+	bne loop
+	.)
+	lda #ultimem_cfg_dis|ultimem_cfg_reset
+	sta ultimem_l-ultimem+ultimem_cfg
+	lda typefl
+	and #$30		; memory expansion bits
+	cmp #$20		; 8k+?
+	bcc cart3k
+	bne cartblk		; unexpanded
+
+	;; 8k+ (24k) RAM
+	lda #$2a		; nothing at BLK5; RAM at BLK1..BLK3
+	sta ultimem_l-ultimem+ultimem_blk
+	inc ultimem_l-ultimem+ultimem_blk2
+	lda #2
+	sta ultimem_l-ultimem+ultimem_blk3
+	bne cartblk		; branch always
+cart3k
+	lda #2			; 3k RAM, nothing at I/O2, I/O3
+	sta ultimem_l-ultimem+ultimem_ioram
+cartblk	lda typefl
+	ora #$f0
+	tax			; number of blocks (negative)
+	.(
+loop	jsr getbyt
+	pha
+	jsr getbyt
+	pha
+	and #$e0
+	bpl ok
+	pla
+	pla
+	jmp nolaunch
+ok	lsr
+	lsr
+	lsr
+	lsr
+	tay
+	pla
+	sta ultimem_blk1+1-ultimem+ultimem_l,y
+	pla
+	sta ultimem_blk1-ultimem+ultimem_l,y
+	;; store the memory configuration
+	lda ultimem_l-ultimem+ultimem_blk
+	and blkmask,y
+	ora blkmask+1,y
+	sta ultimem_l-ultimem+ultimem_blk
+	inx
+	bne loop
+	.)
+	ldx #15
+	sei
+	jmp launchcart
+
+;;; Code for launching a cartridge image. X=15 upon entering.
+launchcart_
+ultimem_l = INPOS+3
+*	= ultimem_l + 16
+launchcart
+	lda ultimem_l,x
+	sta ultimem,x
+	dex
+	bpl launchcart
+	jmp ($fffc)
+launchcart_end
+*	= launchcart_end - launchcart + launchcart_
+
+	;; table=>bitmasks for the configuration register,
+	;; and bit patterns for selecting ROM
+	;; 0=BLK1,1=BLK2,2=BLK2,3=BLK3
+blkmask	.byte $03,$01,$0c,$04,$30,$10,$c0,$40
+
+	;; clear the low RAM, copy the RESET code
 	;; restore normal key repeat and set the cassette buffer pointer
-cpreset	tsx
+cpreset	sei
+	tsx
 	lda #0
 	sta repeat		; restore normal key repeat
 	.(
 loop	dex
 	sta $100,x		; clear the stack
 	bne loop
-	.)
-
-	.(
-loop	sta $200,x		; clear $200 to $27f
-	inx
-	bpl loop
 	.)
 
 	lda #<$33c		; initialize the cassette buffer pointer
@@ -1257,8 +1129,21 @@ loop	lda block_reset-1,x
 	dex
 	bne loop
 	.)
-	sty block_reset_+1	; set the configuration register
 	rts
+
+;;; Trampoline code for starting the program
+block_reset
+*	= $100
+block_reset_
+reset_blk = *+1
+	lda #0
+	sta ultimem_blk
+reset_cfg = *+1
+	lda #0
+	sta ultimem_cfg		; change the memory configuration
+	rti
+block_reset_end
+*	= block_reset_end - block_reset_ + block_reset
 
 ;	.dsb $c000-*, $ff
 image_end
@@ -1267,22 +1152,22 @@ image_end
 ;freemem
 ;	.byte $ff, $ff, $ff	;all memory free
 ;rootmenu
-	;; 3 bytes => directory entry type + link to previous entry
-	;; b23..b22 => type of directory entry
+	;; 3 bytes => link to previous entry (0xffffff=none)
+;	.byte $ff, $ff, $ff	; no previous entry
+	;; 3 bytes => link to next entry (0xffffff=none)
+;	.byte $ff, $ff, $ff	; no next entry
+	;; 1 byte => flags
+	;; b7..b6 => type of directory entry
 	;;  00=reserved
 	;;  01=BASIC program
 	;;  10=cartridge
 	;;  11=subdirectory (pointer to first entry follows)
-	;; b21..b0 => start address of previous entry; 0x3fffff=none
-;	.byte $ff, $ff, $ff	; no previous entry
-	;; 3 bytes => memory expansion type + link to next entry
-	;; b23..b22 => type of memory expansion (ignored for subdirectories)
+	;; b5..b4 => type of memory expansion (ignored for subdirectories)
 	;;  00=reserved
 	;;  01=3k
 	;;  10=24k
 	;;  11=no expansion (or the entry is a subdirectory)
 	;;  There will be RAM at BLK5 in any case.
-	;; b21..b0 => start address of next entry; or 0x3fffff=none
-;	.byte $ff, $ff, $ff	; no next entry
+;	.byte $ff		; subdirectory
 	;; this is a subdirectory => include link to the subdirectory
 ;	.byte $ff, $ff, $ff	; subdirectory pointer (none)

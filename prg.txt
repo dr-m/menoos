@@ -9,7 +9,7 @@
 (
 *test
 "_"/root.test
-"32K RAM Test"		ramtest.prg
-"Flash Bank Test"	banktest.prg
-"Flash Programmer"	flash4.prg
+#"32K RAM Test"		ramtest.prg
+#"Flash Bank Test"	banktest.prg
+#"Flash Programmer"	flash4.prg
 )

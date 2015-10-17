@@ -1,5 +1,5 @@
 ;;; @file flash4file.s
-;;; Flash programming software for the Vic Flash Plugin
+;;; Flash programming software for the Vic UltiMem
 ;;; @author Marko Mäkelä (marko.makela@iki.fi)
 
 ;;; This file can be compiled with xa
@@ -7,7 +7,7 @@
 ;;; or xa (xa65) v2.3.5
 ;;; Written by Andre Fachat, Jolse Maginnis, David Weinehall and Cameron Kaiser
 
-;;; Copyright © 2003,2010,2011,2012 Marko Mäkelä (marko.makela@iki.fi)
+;;; Copyright © 2003,2010,2011,2012,2015 Marko Mäkelä (marko.makela@iki.fi)
 ;;;
 ;;;     This program is free software; you can redistribute it and/or modify
 ;;;     it under the terms of the GNU General Public License as published by
@@ -23,22 +23,16 @@
 ;;;     along with this program; if not, write to the Free Software
 ;;;     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 
-flash	= $a000			; base address of the flash ROM (BLK5)
-bankrg	= $9800			; bank selection register
-cfgrg	= $9801			; configuration register (default value $40)
-	;; b7 == 1 => I/O2 disabled until RESET
-	;; b6 == 1 => ROM write protect (default)
-	;; b5 == 1 => RAM at BLK5 (instead of ROM)
-	;; b4 => 0=3k (RAM1-3), 1=8k (BLK1)
-	;; b3 == 1 => master RAM enable (BLK2,BLK3 is always enabled)
-	;; b2,b1 == 0 on read ("inc cfgrg" assumes b2==0)
-	;; b0 => A21
+flash	= $6000			; base address of the flash ROM (BLK3)
+ultimem	= $9bf0			; Vic UltiMem control registers
 
-;;; the address lines A0 and A1 are swapped on the flash chip
+MFR_ID	= $c2			; manufacturer ID
+DEV_ID	= $c9			; device ID
+
 f000	= flash			; flash address 0
-f001	= flash + 2		; flash address 1
-f555	= flash + $556		; flash address $555
-f2aa	= flash + $2a9		; flash address $2aa
+f001	= flash + 1		; flash address 1
+f555	= flash + $555		; flash address $555
+f2aa	= flash + $2aa		; flash address $2aa
 
 st	= $90			; I/O status word
 curlf	= $b8			; current logical file
@@ -81,7 +75,7 @@ color	= $900f			; color register
 	.word $1001
 	*=$1001
 prg	.word nextln
-	.word 2012
+	.word 2015
 	.byte $9e		; SYS
 	.byte $30 + (start / 1000)
 	.byte $30 + ((start - (start / 1000 * 1000)) / 100)
@@ -89,29 +83,32 @@ prg	.word nextln
 	.byte $30 + (start - (start / 10 * 10))
 	.byte $22		; image file name in quotes
 fn
-	.byte "FLASH.BIN"
+	.byte "ULTIMEM.BIN"
 	.byte $22
 	.dsb fn-*+17, $3a
 	.byte 0
 nextln	.word 0
 start	sei
-	lda bankrg
-	sta bankrg_save
-	lda cfgrg
-	sta cfgrg_save
+	lda ultimem+2
+	sta ultimem2_save
+	lda ultimem+12
+	sta ultimem12_save
+	lda ultimem+13
+	sta ultimem13_save
 	setcolor(cOK)
 	lda #cTEXT
 	sta txtcolor
-	lda #$18
-	sta cfgrg		; flash write enable, BLK1 enable
+	lda #$10
+	sta ultimem+2		; BLK3 flash ROM enable
 	lda #0
-	sta bankrg
+	sta ultimem+12		; BLK3 bank select low
+	sta ultimem+13		; BLK3 bank select high
 	ldy #$f0
 	sty flash		; poke x, $f0 (read array data)
 	ldx #$90		; $90 (autoselect)
 	jsr command
 	lda f000		; read 0 (manufacturer id)
-	cmp #1
+	cmp #MFR_ID
 	beq mfr_ok
 
 	sty flash		; poke x, $f0 (read array data)
@@ -124,7 +121,7 @@ start	sei
 mfr_ok
 	lda f001		; read 1 (device id)
 	sty flash		; poke x, $f0 (read array data)
-	cmp #$41
+	cmp #DEV_ID
 	beq dev_ok
 
 	pha
@@ -182,11 +179,14 @@ exit	lda #1
 	jsr close
 	jsr clrchn
 	lda #0			; exit
-bankrg_save = *-1
-	sta bankrg
-	lda #$40
-cfgrg_save = *-1
-	sta cfgrg
+ultimem2_save = *-1
+	sta ultimem+2
+	lda #0
+ultimem12_save = *-1
+	sta ultimem+12
+	lda #0
+ultimem13_save = *-1
+	sta ultimem+13
 	cli
 	rts
 
@@ -216,7 +216,7 @@ program	jsr read		; parameter => size (16 bits)
 	sta size
 	jsr read
 	sta size+1
-	jsr read		; parameter => address (24 bits, 22 used)
+	jsr read		; parameter => address (24 bits)
 	sta pout
 	jsr read
 	sta pout+1
@@ -229,11 +229,9 @@ program	jsr read		; parameter => size (16 bits)
 	rol tmp
 	asl
 	rol tmp
-	lda #$18		; flash write enable, BLK1 enable
-	adc #0			; set address line A21 if needed
-	sta cfgrg
+	sta ultimem+12
 	lda tmp
-	sta bankrg
+	sta ultimem+13
 	lda pout+1
 	and #$1f
 	ora #>flash
@@ -280,13 +278,13 @@ progok	inc pout		; increment the address, wrap if necessary
 	bne prog
 	inc pout+1
 	bit pout+1
-	bvc prog
+	bpl prog
 	lda #>flash		; wrap the bank at $c000
 	sta pout+1
-	inc bankrg
+	inc ultimem+12
 	bne prog
-	inc cfgrg
-	bvs prog		; branch always
+	inc ultimem+13
+	bne prog		; branch always
 op_all_complete
 	pla			; discard the return address
 	pla			; (return to caller's caller)
@@ -348,14 +346,18 @@ erase_blk
 	jsr read
 	pha
 	jsr hex2
+	lda #0
+	sta tmp
 	pla
 	asl
+	rol tmp
 	asl
+	rol tmp
 	asl
-	sta bankrg		; select the sector address
-	lda #$18		; flash write enable, BLK1 enable
-	adc #0			; set A21 if needed
-	sta cfgrg
+	rol tmp
+	sta ultimem+12
+	lda tmp
+	sta ultimem+13
 	printmsg(erase_sec_in_progress_at)
 	lda #0
 	sta pout
@@ -364,28 +366,31 @@ erase_blk
 	printmsg(erase_in_progress2)
 	ldx #$80		; command (erase)
 	jsr command
-	ldx #$30		; parameter (sector, specified with A21..A16)
+	ldx #$30		; parameter (sector, specified with A23..A16)
 	jsr command
-	bne erasepoll		; branch always
+	jmp erasepoll
 
 	;; print the current flash ROM address
 printaddr
-	lda pout+1
-	asl
-	asl
-	asl
+	lda ultimem+12
 	sta tmp
-	lda cfgrg		; read the most significant bit of the address
-	lsr			; to the .C flag
-	lda bankrg		; read the 8 next significant bits
-	ror			; and shift 3 bits to the right
-	ror tmp
-	ror
-	ror tmp
-	ror
-	ror tmp
+	lda ultimem+13		; read the most significant bits of the address
+	asl tmp
+	rol
+	asl tmp
+	rol
+	asl tmp
+	rol
+	asl tmp
+	rol
+	asl tmp
+	rol
+	asl tmp
+	rol
 	jsr hex2
-	lda tmp
+	lda pout+1
+	and #$1f
+	ora tmp
 	jsr hex2
 	lda pout
 	;; print two hexadecimal digits in .A
@@ -420,9 +425,9 @@ progress
 progress_end
 
 mfr_mismatch
-	.byte "EXPECTED MANUFACTURER", 13, "ID 01, GOT ", 0
+	.byte "UNEXPECTED MANUFACTURER", 13, ", GOT ID ", 0
 dev_mismatch
-	.byte "EXPECTED DEVICE", 13, "ID 41, GOT ", 0
+	.byte "UNEXPECTED DEVICE", 13, ", GOT ID ", 0
 unknown_op
 	.byte 28, "UNKNOWN OP", 5, 0
 file_read
