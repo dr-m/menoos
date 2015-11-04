@@ -31,14 +31,17 @@ $(TARGET_FLASH): $(TARGET_FLASH_OBJS)
 main.o: readline.h
 readline.o: readline.h
 
-menu-s.bin: menu.s $(PRGS) prg.txt $(TARGET)
+menu0.bin: menu.s
 	xa -o $@ $<
+
+menu-s.bin: menu0.bin $(PRGS) prg.txt $(TARGET)
+	cp $< $@
 	./$(TARGET) $@ < prg.txt
 flash-s.bin: menu-s.bin $(TARGET_FLASH)
 	./$(TARGET_FLASH) $< $@
 
-menu16m.bin: menu.s filelist.txt $(TARGET)
-	xa -o $@ $<
+menu16m.bin: menu0.bin filelist.txt $(TARGET)
+	cp $< $@
 	./$(TARGET) $@ < filelist.txt
 flash16m.bin: menu16m.bin $(TARGET_FLASH)
 	./$(TARGET_FLASH) $< $@
