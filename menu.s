@@ -52,6 +52,15 @@ ultimem_blk2 = ultimem + 10	; BLK2 address register (lo/hi)
 ultimem_blk3 = ultimem + 12	; BLK3 address register (lo/hi)
 ultimem_blk5 = ultimem + 14	; BLK5 address register (lo/hi)
 
+;;; values for the ultimem_blk register
+ultimem_blk_5_0k = $40		; BLK5 ROM, nothing at BLK1..BLK3
+ultimem_blk_5_24k = $6a		; BLK5 ROM, BLK1..BLK3 RAM
+ultimem_blk_24k = $2a		; nothing at BLK5; RAM at BLK1..BLK3
+ultimem_blk_3_5_0k = $50	; BLK3 ROM, BLK5 ROM; nothing at BLK1, BLK2
+;;; values for the ultimem_ioram register
+ultimem_ioram_0k = 0		; nothing at RAM123, I/O2, I/O3
+ultimem_ioram_3k = 2		; 3k RAM, nothing at I/O2, I/O3
+
 *	= $a000
 image_start
 	.word reset		; RESET vector
@@ -138,9 +147,12 @@ loop	sta ultimem_blk,x	; initialize the UltiMem registers
 	bne loop
 	ldx #ultimem_cfg_led
 	stx ultimem_cfg		; light up the LED
+#if ultimem_ioram_0k
+#error "ultimem_ioram_0k != 0"
+#endif
 	sta ultimem_ioram	; nothing at RAM123, I/O2, I/O3
-	ldx #$50
-	stx ultimem_blk		; ROM at BLK5,BLK3
+	ldx #ultimem_blk_3_5_0k	; BLK3 ROM, BLK5 ROM; nothing at BLK1, BLK2
+	stx ultimem_blk
 	.)
 	.(
 	ldx #$a
@@ -468,16 +480,16 @@ noch	ldy #0			; UltiMem registers enabled, LED off
 	.)
 
 	;; Boot into BASIC, with ultimem_cfg=Y
-boot8k	ldx #$6a		; BLK5 ROM, BLK1..3 RAM
+boot8k	ldx #ultimem_blk_5_24k	; BLK5 ROM, BLK1..BLK3 RAM
 	stx ultimem_blk
 	ldx #1
 	stx ultimem_blk2
 	inx
 	stx ultimem_blk3
 	bne boot		; branch always
-boot3k	ldx #2			; 3k RAM, nothing at I/O2, I/O3
+boot3k	ldx #ultimem_ioram_3k	; 3k RAM, nothing at I/O2, I/O3
 	stx ultimem_ioram
-boot0k	ldx #$40		; BLK5 ROM only
+boot0k	ldx #ultimem_blk_5_0k	; BLK5 ROM only
 	stx ultimem_blk
 boot	jsr cpreset
 	stx $9002		; blank the screen (zero columns)
@@ -496,6 +508,9 @@ boot	jsr cpreset
 	lda #>$1e00		; A => screen at $1e00
 	ldx #>$1000		; X => BASIC at $1000
 	.(
+#if ultimem_ioram_0k
+#error "ultimem_ioram_0k != 0"
+#endif
 	ldy ultimem_ioram	; cf. boot3k
 	bne bexp3k
 	ldy reset_blk		; cf. boot8k
@@ -905,7 +920,7 @@ loop	lda copy_-1,x
 	sta copy_blk_hi
 
 	.(
-	ldx #$40		; flash at BLK5; other BLK disabled (jsr copy)
+	ldx #ultimem_blk_5_0k	; flash at BLK5; other BLK disabled (jsr copy)
 	lda typefl
 	and #$30		; memory expansion bits
 	cmp #$20		; 8k+?
@@ -916,9 +931,9 @@ loop	lda copy_-1,x
 	inc ultimem_blk2
 	lda #2
 	sta ultimem_blk3
-	ldx #$6a		; flash at BLK5; RAM at BLK1..BLK3
+	ldx #ultimem_blk_5_24k	; BLK5 ROM, BLK1..BLK3 RAM
 	bne copyit		; branch always
-use3k	lda #2			; 3k RAM, nothing at I/O2, I/O3
+use3k	lda #ultimem_ioram_3k	; 3k RAM, nothing at I/O2, I/O3
 	sta ultimem_ioram
 copyit	txa
 	pha
@@ -939,6 +954,9 @@ copyit	txa
 	bne lexp8k		; some BLK is mapped
 	;; unexpanded or 3k
 	ldx #>$0400		; BASIC at $0400 (3k)
+#if ultimem_ioram_0k
+#error "ultimem_ioram_0k != 0"
+#endif
 	lda ultimem_ioram
 	beq lexp0k
 	.byte $2c
@@ -1044,14 +1062,14 @@ loop	sta ultimem_l,x
 	bne cartblk		; unexpanded
 
 	;; 8k+ (24k) RAM
-	lda #$2a		; nothing at BLK5; RAM at BLK1..BLK3
+	lda #ultimem_blk_24k	; nothing at BLK5; RAM at BLK1..BLK3
 	sta ultimem_l-ultimem+ultimem_blk
 	inc ultimem_l-ultimem+ultimem_blk2
 	lda #2
 	sta ultimem_l-ultimem+ultimem_blk3
 	bne cartblk		; branch always
 cart3k
-	lda #2			; 3k RAM, nothing at I/O2, I/O3
+	lda #ultimem_ioram_3k	; 3k RAM, nothing at I/O2, I/O3
 	sta ultimem_l-ultimem+ultimem_ioram
 cartblk	lda typefl
 	ora #$f0
