@@ -64,7 +64,7 @@ ultimem_ioram_3k = 3		; 3k RAM, nothing at I/O2, I/O3
 *	= $a000
 image_start
 	.word reset		; RESET vector
-	.word nmi		; NMI vector
+	.word reset		; NMI vector
 	.byte $41,$30,$c3,$c2,$cd; cartridge signature a0CBM
 freevec				; pointer to freemem, a singly linked list
 				; of free memory, terminated by $ffffff
@@ -125,14 +125,12 @@ warmstt	= $c7ae		; BASIC warm start
 oreset	= $fd22		; original reset routine
 creset	= $fd32		; continue the normal reset routine
 
-;;; NMI handler
-nmi
+;;; The entry point to the cartridge
+reset
+	;; clean up the VIA chips and the processor
 	sei
 	ldx #$ff
 	txs			; initialize the stack pointer
-	jsr resetmem
-	beq menu		; branch always
-resetmem
 	cld
 	lda #$7f
 	sta $913d		; disable VIA interrupts
@@ -170,15 +168,7 @@ loop	sta 0,x			; fill $000..$3ff with $00
 	inx
 	bne loop
 	.)
-	rts
 
-;;; The entry point to the cartridge
-reset
-	;; clean up the VIA chips and the processor
-	sei
-	ldx #$ff
-	txs			; initialize the stack pointer
-	jsr resetmem
 	;; check whether a key is pressed
 	tay			; UltiMem registers enabled, LED off
 	ldx $9120
