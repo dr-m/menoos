@@ -54,12 +54,12 @@ ultimem_blk5 = ultimem + 14	; BLK5 address register (lo/hi)
 
 ;;; values for the ultimem_blk register
 ultimem_blk_5_0k = $40		; BLK5 ROM, nothing at BLK1..BLK3
-ultimem_blk_5_24k = $6a		; BLK5 ROM, BLK1..BLK3 RAM
-ultimem_blk_24k = $2a		; nothing at BLK5; RAM at BLK1..BLK3
+ultimem_blk_5_24k = $7f		; BLK5 ROM, BLK1..BLK3 RAM
+ultimem_blk_24k = $3f		; nothing at BLK5; RAM at BLK1..BLK3
 ultimem_blk_3_5_0k = $50	; BLK3 ROM, BLK5 ROM; nothing at BLK1, BLK2
 ;;; values for the ultimem_ioram register
 ultimem_ioram_0k = 0		; nothing at RAM123, I/O2, I/O3
-ultimem_ioram_3k = 2		; 3k RAM, nothing at I/O2, I/O3
+ultimem_ioram_3k = 3		; 3k RAM, nothing at I/O2, I/O3
 
 *	= $a000
 image_start
