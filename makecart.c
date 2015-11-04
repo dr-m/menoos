@@ -76,7 +76,8 @@ struct menuent
 /** address of the first available ROM image page (decrementing) */
 static addr_t firstPage = 1 << 24;
 /** first and last available byte on cartridge */
-static addr_t firstAddr, lastAddr = ADDR_UNKNOWN + 1;
+static addr_t firstAddr;
+const static addr_t lastAddr = ADDR_UNKNOWN + 1;
 /** address of previous menu entry */
 static addr_t menuPrev;
 
@@ -346,10 +347,10 @@ copyImage (const uint8_t* data, unsigned size, uint_fast16_t start,
     fprintf (stderr, "%u: unsupported start address 0x%04x\n",
 	     lineno, (unsigned) start);
     return -1;
-  case 0x2000: addr[1] = 0 << 5 | 0x1c; break;
-  case 0x4000: addr[1] = 1 << 5 | 0x1c; break;
-  case 0x6000: addr[1] = 2 << 5 | 0x1c; break;
-  case 0xa000: addr[1] = 3 << 5 | 0x1c; break;
+  case 0x2000: addr[1] = 0 << 5 | 0x18; break;
+  case 0x4000: addr[1] = 1 << 5 | 0x18; break;
+  case 0x6000: addr[1] = 2 << 5 | 0x18; break;
+  case 0xa000: addr[1] = 3 << 5 | 0x18; break;
     break;
   }
 
