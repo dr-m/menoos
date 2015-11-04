@@ -1,4 +1,4 @@
-;;; @file ultimenu.s
+;;; @file menu.s
 ;;; Menu program for the Vic UltiMem
 ;;; @author Marko Mäkelä (marko.makela@iki.fi)
 
@@ -120,10 +120,8 @@ screen	= $288		; start page of text matrix
 repeat	= $28a		; key repeat ($80=repeat all keys)
 mode	= $291		; upper/lower case change by shift+c= ($80=disabled)
 
-
 warmstt	= $c7ae		; BASIC warm start
-oreset	= $fd22		; original reset routine
-creset	= $fd32		; continue the normal reset routine
+creset	= $fd2f		; continue the normal reset routine
 
 ;;; The entry point to the cartridge
 reset
@@ -183,10 +181,10 @@ loop	sta 0,x			; fill $000..$3ff with $00
 go3k	jmp boot3k
 go8k	jmp boot8k
 	;; no key pressed => go to the menu
-	.)
 menu	stx $9123		; select normal keyboard input
 	dex
 	stx $9122		; X=$ff
+	.)
 
 	;; initialize the screen output
 	lda #cBg
@@ -470,18 +468,17 @@ noch	ldy #0			; UltiMem registers enabled, LED off
 	.)
 
 	;; Boot into BASIC, with ultimem_cfg=Y
-boot8k	ldx #ultimem_blk_5_24k	; BLK5 ROM, BLK1..BLK3 RAM
-	stx ultimem_blk
-	ldx #1
+boot8k	ldx #1
 	stx ultimem_blk2
 	inx
 	stx ultimem_blk3
+	ldx #ultimem_blk_5_24k	; BLK5 ROM, BLK1..BLK3 RAM
 	bne boot		; branch always
 boot3k	ldx #ultimem_ioram_3k	; 3k RAM, nothing at I/O2, I/O3
 	stx ultimem_ioram
 boot0k	ldx #ultimem_blk_5_0k	; BLK5 ROM only
-	stx ultimem_blk
-boot	jsr cpreset
+boot	stx ultimem_blk
+	jsr cpreset
 	stx $9002		; blank the screen (zero columns)
 	sty reset_cfg
 	lda ultimem_blk
@@ -493,32 +490,6 @@ boot	jsr cpreset
 	pha			; jump address
 	lda #4
 	pha			; Interrupt flag set, others clear
-	lda #>$2000
-	sta $c2			; end of RAM, normally at $2000
-	lda #>$1e00		; A => screen at $1e00
-	ldx #>$1000		; X => BASIC at $1000
-	.(
-#if ultimem_ioram_0k
-#error "ultimem_ioram_0k != 0"
-#endif
-	ldy ultimem_ioram	; cf. boot3k
-	bne bexp3k
-	ldy reset_blk		; cf. boot8k
-	beq bexp0k
-	;; expanded 8k+
-	txa			; A => screen at $1000
-	ldx #>$1200		; X => BASIC at $1200
-	ldy #>$8000		; Y => BASIC ends at $8000
-	sty $c2			; end of RAM at $8000
-	bne bptrset		; branch always
-bexp3k	;; expanded 3k
-	ldx #>$0400		; X => BASIC at $0400
-bexp0k	tay			; Y => BASIC ends at $1e00
-bptrset	sta screen
-	stx $97
-	stx membot
-	sty memtop
-	.)
 	jmp block_reset_
 
 	;; display the menu, centered at the current entry (menupos)
@@ -1124,11 +1095,6 @@ loop	dex
 	sta $100,x		; clear the stack
 	bne loop
 	.)
-
-	lda #<$33c		; initialize the cassette buffer pointer
-	sta $b2
-	lda #>$33c
-	sta $b3
 
 	ldx #block_reset_end-block_reset_
 	.(
