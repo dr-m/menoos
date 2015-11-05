@@ -121,7 +121,7 @@ repeat	= $28a		; key repeat ($80=repeat all keys)
 mode	= $291		; upper/lower case change by shift+c= ($80=disabled)
 
 warmstt	= $c7ae		; BASIC warm start
-creset	= $fd2f		; continue the normal reset routine
+ireset	= $fffc		; RESET vector
 
 ;;; The entry point to the cartridge
 reset
@@ -484,9 +484,9 @@ boot	stx ultimem_blk
 	lda ultimem_blk
 	and #$3f
 	sta reset_blk
-	lda #>creset
+	lda ireset+1
 	pha
-	lda #<creset
+	lda ireset
 	pha			; jump address
 	lda #4
 	pha			; Interrupt flag set, others clear
