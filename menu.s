@@ -43,6 +43,7 @@ ultimem_cfg = ultimem		; UltiMem configuration register
 ultimem_cfg_dis = $80		; disable the UltiMem registers
 ultimem_cfg_reset = $40		; assert RESET for one clock cycle
 ultimem_cfg_led = 1		; UltiMem LED
+ultimem_cfg_noled = 0		; UltiMem LED off
 ultimem_ioram = ultimem + 1	; 00|I/O3|I/O2|RAM123 config
 ultimem_blk = ultimem + 2	; BLK5|BLK3|BLK2|BLK1 config
 ultimem_ram = ultimem + 4	; RAM123 address register (lo/hi)
@@ -156,34 +157,39 @@ loop	sta $9132,x		; initialize the VIA registers
 	dex
 	bpl loop
 	.)			; X=$ff
-	stx $9123		; data direction register A (keyboard column)
-	inx			; X=0
-	.(
-loop	sta 0,x			; fill $000..$3ff with $00
-	sta !$100-2,x		; preserve the return address
-	sta $200,x
-	sta $300,x
-	inx
-	bne loop
-	.)
+	stx $9122		; data direction register B (keyboard column)
 
 	;; check whether a key is pressed
-	tay			; UltiMem registers enabled, LED off
-	ldx $9120
-	inx
+#if ultimem_cfg_noled
+#error "ultimem_cfg_noled != 0"
+#endif
+	tay			; Y=0 => UltiMem registers enabled, LED off
 	.(
-	beq menu
-	cpx #$ff
-	beq go3k		; 3 kilobytes
-	cpx #$80
-	beq go8k		; 8+ kilobytes
-	jmp boot0k
-go3k	jmp boot3k
-go8k	jmp boot8k
-	;; no key pressed => go to the menu
-menu	stx $9123		; select normal keyboard input
-	dex
-	stx $9122		; X=$ff
+	lda #$fe
+	ldx #$fd		; key '3' pressed?
+	sta $9120
+	cpx $9121
+	bne no3k
+	jmp boot3k		; 3 kilobytes
+no3k	lda #$7f
+	ldx #$f7		; key '8' pressed?
+	sta $9120
+	cpx $9121
+	bne no8k
+	jmp boot8k		; 8+ kilobytes (24 KiB)
+no8k	lda #$fe		; key STOP pressed?
+	stx $9120
+	cmp $9121
+	bne menu
+	jmp boot0k		; unexpanded RAM
+	;; no hot key pressed => go to the menu
+menu	tya			; Y=0
+clram	sta 0,y			; fill $000..$3ff with $00
+	sta !$100-2,y		; preserve the return address
+	sta $200,y
+	sta $300,y
+	iny
+	bne clram
 	.)
 
 	;; initialize the screen output
@@ -209,7 +215,7 @@ gotlast	cpy #(LINES_P - 1) / 2	; now y contains the maximum raster value
 	bne unknown
 	jmp tvntsc
 	;; unsupported video chip => display an error pattern
-unknown	stx $900f
+unknown	sta $900f
 	sty $900f
 	bne unknown
 	.)
