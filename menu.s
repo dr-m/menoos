@@ -694,45 +694,6 @@ curr	jsr getbyt1		; skip the prev and next links
 	clc
 	rts			; return the first byte of the menu entry
 
-	;; convert the address and read the first character to A
-getbyt1	lda menupos
-	sta INPOS
-	lda menupos+1
-	sta ultimem_blk3
-	and #$1f
-	ora #$60
-	sta INPOS+1
-	lda menupos+2
-	lsr
-	ror ultimem_blk3
-	lsr
-	ror ultimem_blk3
-	lsr
-	ror ultimem_blk3
-	lsr
-	ror ultimem_blk3
-	lsr
-	ror ultimem_blk3
-	sta ultimem_blk3+1
-	;; read a byte from the ROM via BLK3
-getbyt
-	jsr INPOS-1		; read the byte
-	.(
-	inc INPOS
-	bne gotbyt
-	inc INPOS+1
-	bpl gotbyt
-	pha
-	lda #>$6000		; wrap around to the start of BLK3
-	sta INPOS+1
-	pla
-	inc ultimem_blk3
-	bne gotbyt
-	inc ultimem_blk3+1
-gotbyt
-	.)
-	rts
-
 	;; raster interrupt handler for 6560-101 (NTSC-M)
 irq_n	lda $9124	; get the Timer A value
 	sec		; (42 + 32 to 49 + 32 cycles delay at this stage)
@@ -795,6 +756,46 @@ save4	cmp #2		; spend the rest of the cycles
 	tax
 	pla
 	rti
+
+	;; convert the address and read the first character to A
+getbyt1	lda menupos
+	sta INPOS
+	lda menupos+1
+	sta ultimem_blk3
+	and #$1f
+	ora #$60
+	sta INPOS+1
+	lda menupos+2
+	lsr
+	ror ultimem_blk3
+	lsr
+	ror ultimem_blk3
+	lsr
+	ror ultimem_blk3
+	lsr
+	ror ultimem_blk3
+	lsr
+	ror ultimem_blk3
+	sta ultimem_blk3+1
+	;; read a byte from the ROM via BLK3
+getbyt
+	jsr INPOS-1		; read the byte
+	.(
+	inc INPOS
+	bne gotbyt
+	inc INPOS+1
+	bpl gotbyt
+	pha
+	lda #>$6000		; wrap around to the start of BLK3
+	sta INPOS+1
+	pla
+	inc ultimem_blk3
+	bne gotbyt
+	inc ultimem_blk3+1
+gotbyt
+	.)
+	rts
+
 	;; select a subdirectory
 subdir	lda #DIRENTSIZE
 	adc menupos		; C=0
