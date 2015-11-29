@@ -32,7 +32,7 @@ main.o: readline.h
 readline.o: readline.h
 
 menu0.bin: menu.s
-	xa -o $@ $<
+	xa -DN_64K_PAGES=256 -o $@ $<
 
 menu-s.bin: menu0.bin $(PRGS) prg.txt $(TARGET)
 	cp $< $@
@@ -44,6 +44,12 @@ menu16m.bin: menu0.bin filelist.txt $(TARGET)
 	cp $< $@
 	./$(TARGET) $@ < filelist.txt
 flash16m.bin: menu16m.bin $(TARGET_FLASH)
+	./$(TARGET_FLASH) $< $@
+
+menu512k.bin: menu.s filelist-small.txt $(TARGET)
+	xa -DN_64K_PAGES=8 -o $@ $<
+	./$(TARGET) $@ < filelist-small.txt
+flash512k.bin: menu512k.bin $(TARGET_FLASH)
 	./$(TARGET_FLASH) $< $@
 
 .s.prg:

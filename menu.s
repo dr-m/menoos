@@ -23,6 +23,10 @@
 ;;;     along with this program; if not, write to the Free Software
 ;;;     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 
+	;; Number of 64KiB pages in the flash memory
+;N_64K_PAGES = 8	; 512 KiB
+;N_64K_PAGES = 16 * 16	; 16 MiB
+
 NAMEBYTES = 16			; 16 bytes per file name
 DIRENTSIZE	= 7+NAMEBYTES	; size of a directory entry in bytes
 cBg		= 8	; background colour
@@ -1126,7 +1130,13 @@ reset_cfg = *+1
 block_reset_end
 *	= block_reset_end - block_reset_ + block_reset
 
-;	.dsb $c000-*, $ff
+	.dsb image_start + 8192 - 256 - *, $ff
+	;; Allocation bitmap (0=8KiB block allocated, 1=available)
+alloc	.byte 0			; The first 64KiB is entirely allocated.
+	.dsb N_64K_PAGES-1, $ff
+				; The remaining 64KiB blocks are available.
+	.dsb image_start + 8192 - *, 0
+				; The unmapped blocks are unavailable.
 image_end
 ; Singly linked list of free memory, terminated by $ffffff
 ; (meaning that all memory following the $ffffff is free)

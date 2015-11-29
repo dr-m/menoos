@@ -73,11 +73,11 @@ struct menuent
   name_t name;
 };
 
-/** address of the first available ROM image page (decrementing) */
-static addr_t firstPage = 1 << 24;
+/** allocation bitmap (1 bit per 8KiB page) */
+static octet_t allocated[256];
+
 /** first and last available byte on cartridge */
 static addr_t firstAddr;
-const static addr_t lastAddr = ADDR_UNKNOWN + 1;
 /** address of previous menu entry */
 static addr_t menuPrev;
 
@@ -162,11 +162,15 @@ openCartridge (const char* name)
     (uint32_t) buf[cartoffset + 12] |
     (uint32_t) buf[cartoffset + 13] << 8 |
     (uint32_t) buf[cartoffset + 14] << 16;
-  if (firstAddr >= lastAddr)
-    goto unrecognized;
 
-  if (fseek (cart, 0, SEEK_END))
-    s = "fseek";
+  if (fseek (cart, cartoffset + 8192 - sizeof allocated, SEEK_SET))
+    s = "fseek(allocation bitmap)";
+  else if (sizeof allocated != fread (allocated, 1, sizeof allocated, cart))
+    s = "fread(allocation bitmap)";
+  else if (allocated[0])
+    goto unrecognized;
+  else if (fseek (cart, 0, SEEK_END))
+    s = "fseek(end)";
   else {
     long l = ftell (cart);
     if (l == (long) cart_len) {
@@ -175,7 +179,7 @@ openCartridge (const char* name)
     else if (l <= 8192) {
       octet_t buf[BUFSIZ];
       size_t pad;
-      /* Pad with 0xff to 4 megabytes */
+      /* Pad with 0xff to the full size */
       memset (buf, 0xff, sizeof buf);
       pad = BUFSIZ - (l % BUFSIZ);
       if (pad != fwrite (buf, 1, pad, cart)) {
@@ -224,6 +228,99 @@ static enum typeflags prgTypeFlags;
 /** memory type flags */
 static enum memflags prgMemFlags;
 
+/** Update the allocation bitmap.
+@param alloc	the allocation bitmap
+@retval 0 on success
+@retval 1 on failure */
+static int
+writeAllocation (const octet_t* alloc)
+{
+  if (fseek (cart, cartoffset + 8192 - sizeof allocated, SEEK_SET))
+    perror ("fseek(allocation bitmap)");
+  else if (sizeof allocated != fwrite (alloc, 1, sizeof allocated, cart))
+    perror ("fwrite(allocation bitmap)");
+  else
+    return 0;
+  return 1;
+}
+
+/** Allocate a 8KiB block downwards.
+ * @return start address
+ * @retval 0 on failure
+ */
+static addr_t
+allocate8K (void)
+{
+  unsigned i, j;
+
+  for (i = 256; i--; ) {
+    octet_t* a = &allocated[i];
+    octet_t b;
+    for (j = 8, b = 1; j--; b <<= 1) {
+      if (*a & b) {
+	*a &= ~b;
+	if (writeAllocation (allocated)) {
+	  *a |= b;
+	  return 0;
+	}
+	return i << 16 | j << 13;
+      }
+    }
+  }
+
+  return 0;
+}
+
+/** Allocate memory upwards.
+ * @param addr	start address
+ * @param size	bytes to reserve
+ * @return 0 on success, nonzero on failure
+ */
+static int
+allocate (addr_t addr, size_t size)
+{
+  unsigned i0 = addr >> 16, j0 = 7 & (addr >> 13);
+  unsigned i1 = (addr + size) >> 16, j1 = 7 & ((addr + size) >> 13);
+  unsigned j2 = (i0 == i1) ? j1 : 7;
+  unsigned i, j, k;
+  octet_t* a, b, allocation[256];
+  memcpy (allocation, allocated, sizeof allocated);
+
+  a = &allocation[i0];
+  for (j = j0, b = 1 << (7 - j); j <= j2; b >>= 1, j++) {
+    if (*a & b) {
+      *a &= ~b;
+      k++;
+    } else if (j != j0)
+      return 1;
+  }
+
+  for (i = i0 + 1; i < i1; i++, k += 8) {
+    if (allocation[i] != 0xff)
+      return 2;
+    allocation[i] = 0;
+  }
+
+  if (i0 != i1) {
+    a = &allocation[i1];
+
+    for (j = 0, b = 1 << 7; j <= j1; b >>= 1, j++, k++) {
+      if (!(*a & b))
+	return 3;
+      *a &= ~b;
+    }
+  }
+
+  if (k == 0)
+    return 0;
+
+  if (writeAllocation (allocation))
+    return 4;
+
+  memcpy (allocated, allocation, sizeof allocated);
+  return 0;
+}
+
 /** Encode an address
  * @param buf	buffer of 3 octets
  * @param addr	the address
@@ -250,8 +347,6 @@ updateOffset (addr_t dest,
 {
   octet_t buf[3];
 
-  assert (dest + 3 <= lastAddr);
-
   if (fseek (cart, cartoffset + dest, SEEK_SET)) {
     perror ("fseek1(updateOffset)");
     return -1;
@@ -275,18 +370,21 @@ updateOffset (addr_t dest,
 }
 
 /** Write a submenu reference
- * @param ent	the menu item
- * @param addr	the submenu offset (ADDR_UNKNOWN if unknown)
+ * @param ent		the menu item
+ * @param addr		the submenu offset (ADDR_UNKNOWN if unknown)
+ * @param lineno	input line number for diagnostics
  * @return	offset of the reference, ADDR_UNKNOWN on failure
  */
 static addr_t
 writeSubmenu (struct menuent* ent,
-	      addr_t addr)
+	      addr_t addr,
+	      unsigned lineno)
 {
-  addr_t nextAddr = firstAddr + 3 + sizeof *ent;
+  const size_t size = 3 + sizeof *ent;
+  addr_t nextAddr = firstAddr + size;
 
-  if (nextAddr > lastAddr)
-    fputs ("no space left in image\n", stderr);
+  if (allocate (firstAddr, size))
+    fprintf (stderr, "%u: no space left in menu\n", lineno);
   else {
     encodeAddr (ent->prev, menuPrev);
     encodeAddr (ent->next, ADDR_UNKNOWN);
@@ -323,6 +421,7 @@ copyImage (const uint8_t* data, unsigned size, uint_fast16_t start,
 	   uint8_t* addr, unsigned lineno)
 {
   uint8_t page[8192];
+  addr_t dest;
 
   if (size <= 0x200 || size > sizeof page) {
   size:
@@ -372,17 +471,17 @@ copyImage (const uint8_t* data, unsigned size, uint_fast16_t start,
     break;
   }
 
-  firstPage -= sizeof page;
+  dest = allocate8K ();
 
-  if (firstAddr >= firstPage) {
+  if (dest == 0) {
     fprintf (stderr, "%u: out of memory for cartridge images\n", lineno);
     return -1;
   }
 
-  addr[0] = firstPage >> 13;
-  addr[1] |= firstPage >> 21;
+  addr[0] = dest >> 13;
+  addr[1] |= dest >> 21;
 
-  if (fseek (cart, firstPage, SEEK_SET))
+  if (fseek (cart, dest, SEEK_SET))
     perror ("fseek(copyImage)");
   else if (sizeof page != fwrite (page, 1, sizeof page, cart))
     perror ("fwrite(copyImage)");
@@ -444,7 +543,7 @@ closeEntry (unsigned lineno, struct menuent* ent)
     addrsize = 4;
   }
 
-  if (size > lastAddr - firstAddr - sizeof *ent - addrsize)
+  if (allocate (firstAddr, size + addrsize + sizeof *ent))
     fprintf (stderr, "%u: no space left in image\n", lineno);
   else {
     if (menuPrev != ADDR_UNKNOWN && updateOffset (menuPrev + 3, firstAddr));
@@ -874,7 +973,7 @@ processFile (FILE* file)
 	      goto oomref2;
 
 	    submenu->data->lineno = lineno;
-	    submenu->data->addr = writeSubmenu (&menu, ADDR_UNKNOWN);
+	    submenu->data->addr = writeSubmenu (&menu, ADDR_UNKNOWN, lineno);
 	    if (submenu->data->addr == ADDR_UNKNOWN) {
 	      free (submenu->data->next);
 	      free (submenu->name);
@@ -889,7 +988,7 @@ processFile (FILE* file)
 	    if (!data)
 	      goto oomref;
 	    data->lineno = lineno;
-	    data->addr = writeSubmenu (&menu, ADDR_UNKNOWN);
+	    data->addr = writeSubmenu (&menu, ADDR_UNKNOWN, lineno);
 	    if (data->addr == ADDR_UNKNOWN) {
 	      free (data);
 	    unresolvedMenuRef:
@@ -902,7 +1001,7 @@ processFile (FILE* file)
 	  }
 	  else
 	    /* Resolved menu reference */
-	    writeSubmenu (&menu, ((struct menu*) submenu->data)->addr);
+	    writeSubmenu (&menu, ((struct menu*) submenu->data)->addr, lineno);
 	  menuStatus = mOpened;
 	  goto nextLine;
 	}
