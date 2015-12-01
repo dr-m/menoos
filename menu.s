@@ -42,7 +42,7 @@ tmpos	= $f9			; temporary position, 24 bits
 menupos	= $fc			; menu position, 24 bits
 pagesiz	= $ff			; page size in bytes is MENULINES / 2
 
-ultimem	= $9bf0			; UltiMem registers
+ultimem	= $9ff0			; UltiMem registers
 ultimem_cfg = ultimem		; UltiMem configuration register
 ultimem_cfg_dis = $80		; disable the UltiMem registers
 ultimem_cfg_reset = $40		; assert RESET for one clock cycle

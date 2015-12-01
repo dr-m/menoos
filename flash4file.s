@@ -24,7 +24,7 @@
 ;;;     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 
 flash	= $6000			; base address of the flash ROM (BLK3)
-ultimem	= $9bf0			; Vic UltiMem control registers
+ultimem	= $9ff0			; Vic UltiMem control registers
 
 MFR_ID	= $c2			; manufacturer ID
 DEV_ID	= $c9			; device ID
