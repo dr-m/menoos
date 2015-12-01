@@ -73,149 +73,17 @@ struct menuent
   name_t name;
 };
 
-/** allocation bitmap (1 bit per 8KiB page) */
-static octet_t allocated[256];
+/** The cartridge image. */
+static octet_t* image;
+/** offset of the allocation bitmap */
+#define bitmap_offset 0x10000
+/** size of the allocation bitmap */
+#define bitmap_size 256
 
 /** first and last available byte on cartridge */
 static addr_t firstAddr;
 /** address of previous menu entry */
 static addr_t menuPrev;
-
-/** cartridge image file */
-static FILE* cart;
-/** offset to cartridge image */
-static long cartoffset;
-
-/** Search for the first available location
- * @return	0 on success, name of failed library call on failure
- */
-static const char*
-searchLast (void)
-{
-  /** right after the a0CBM signature */
-  addr_t addr = 9;
-
-  for (;;) {
-    /** Location of next memory block (0xffffff on end of memory) */
-    octet_t buf[3];
-    addr_t next;
-    if (fseek (cart, cartoffset + addr, SEEK_SET))
-      return "fseek";
-    if (1 != fread (&buf, sizeof buf, 1, cart))
-      return "fread";
-    next = (addr_t) buf[0] | (addr_t) buf[1] << 8 | (addr_t) buf[2] << 16;
-    if (next == 0xffffff)
-      break;
-    if (addr >= next)
-      return "corruption noticed";
-    addr = next;
-  }
-
-  firstAddr = addr + 3;
-  return 0;
-}
-
-/** Open a cartridge image
- * @param name	image file name
- * @return	the cartridge file pointer (or NULL if failed)
- */
-static FILE*
-openCartridge (const char* name)
-{
-  uint8_t buf[17];
-  const size_t cart_len = 1 << 24;
-  /** auto-start signature */
-  static const unsigned char a0CBM[5] = { 0x41, 0x30, 0xc3, 0xc2, 0xcd };
-  const char* s;
-
-  if (!(cart = fopen (name, "r+b"))) {
-    fputs (name, stderr);
-    perror (": fopen");
-    return 0;
-  }
-
-  if (sizeof buf != fread (buf, 1, sizeof buf, cart)) {
-    fputs (name, stderr);
-    perror (": fread");
-    fclose (cart);
-    return cart = 0;
-  }
-
-  if (!memcmp (buf + 6, a0CBM, 5))
-    cartoffset = 2;
-  else if (!memcmp (buf + 4, a0CBM, 5))
-    cartoffset = 0;
-  else {
-  unrecognized:
-    fputs (name, stderr);
-    fputs (": not recognized as a cartridge image\n", stderr);
-    fclose (cart);
-    return cart = 0;
-  }
-
-  if (buf[cartoffset + 1] < 0xa0 ||
-      buf[cartoffset + 1] > 0xbf ||
-      buf[cartoffset + 3] < 0xa0)
-    goto unrecognized;
-
-  firstAddr =
-    (uint32_t) buf[cartoffset + 12] |
-    (uint32_t) buf[cartoffset + 13] << 8 |
-    (uint32_t) buf[cartoffset + 14] << 16;
-
-  if (fseek (cart, cartoffset + 8192 - sizeof allocated, SEEK_SET))
-    s = "fseek(allocation bitmap)";
-  else if (sizeof allocated != fread (allocated, 1, sizeof allocated, cart))
-    s = "fread(allocation bitmap)";
-  else if (allocated[0])
-    goto unrecognized;
-  else if (fseek (cart, 0, SEEK_END))
-    s = "fseek(end)";
-  else {
-    long l = ftell (cart);
-    if (l == (long) cart_len) {
-      /* The length is correct; do nothing */
-    }
-    else if (l <= 8192) {
-      octet_t buf[BUFSIZ];
-      size_t pad;
-      /* Pad with 0xff to the full size */
-      memset (buf, 0xff, sizeof buf);
-      pad = BUFSIZ - (l % BUFSIZ);
-      if (pad != fwrite (buf, 1, pad, cart)) {
-      fwrite_failure:
-	s = "fwrite";
-	goto done;
-      }
-      l += pad;
-      do {
-	if (BUFSIZ != fwrite (buf, 1, BUFSIZ, cart))
-	  goto fwrite_failure;
-	l += BUFSIZ;
-      }
-      while (l < cart_len);
-    }
-    else {
-      fputs (name, stderr);
-      fputs (": should be 16777216 bytes or less than 8192 bytes\n", stderr);
-      fclose (cart);
-      cart = 0;
-      return cart;
-    }
-
-    s = searchLast ();
-  }
-done:
-  if (s) {
-    fputs (name, stderr);
-    fputs (": ", stderr);
-    perror (s);
-    fclose (cart);
-    cart = 0;
-  }
-
-  return cart;
-}
 
 /** start and end address of the program */
 static uint_fast16_t prgStart, prgEnd;
@@ -228,22 +96,6 @@ static enum typeflags prgTypeFlags;
 /** memory type flags */
 static enum memflags prgMemFlags;
 
-/** Update the allocation bitmap.
-@param alloc	the allocation bitmap
-@retval 0 on success
-@retval 1 on failure */
-static int
-writeAllocation (const octet_t* alloc)
-{
-  if (fseek (cart, cartoffset + 8192 - sizeof allocated, SEEK_SET))
-    perror ("fseek(allocation bitmap)");
-  else if (sizeof allocated != fwrite (alloc, 1, sizeof allocated, cart))
-    perror ("fwrite(allocation bitmap)");
-  else
-    return 0;
-  return 1;
-}
-
 /** Allocate a 8KiB block downwards.
  * @return start address
  * @retval 0 on failure
@@ -253,17 +105,13 @@ allocate8K (void)
 {
   unsigned i, j;
 
-  for (i = 256; i--; ) {
-    octet_t* a = &allocated[i];
+  for (i = bitmap_size; i--; ) {
+    octet_t* a = &image[bitmap_offset + i];
     octet_t b;
     for (j = 8, b = 1; j--; b <<= 1) {
       if (*a & b) {
-	*a &= ~b;
-	if (writeAllocation (allocated)) {
-	  *a |= b;
-	  return 0;
-	}
-	return i << 16 | j << 13;
+        *a &= ~b;
+        return i << 16 | j << 13;
       }
     }
   }
@@ -280,18 +128,21 @@ static int
 allocate (addr_t addr, size_t size)
 {
   unsigned i0 = addr >> 16, j0 = 7 & (addr >> 13);
-  unsigned i1 = (addr + size) >> 16, j1 = 7 & ((addr + size) >> 13);
+  unsigned i1 = (addr + size - 1) >> 16, j1 = 7 & ((addr + size - 1) >> 13);
   unsigned j2 = (i0 == i1) ? j1 : 7;
-  unsigned i, j, k;
-  octet_t* a, b, allocation[256];
-  memcpy (allocation, allocated, sizeof allocated);
+  unsigned i, j, k = 0;
+  octet_t* a, b, allocation[bitmap_size];
+  memcpy (allocation, image + bitmap_offset, bitmap_size);
+
+  assert (size > 0);
 
   a = &allocation[i0];
   for (j = j0, b = 1 << (7 - j); j <= j2; b >>= 1, j++) {
     if (*a & b) {
       *a &= ~b;
       k++;
-    } else if (j != j0)
+    }
+    else if (j != j0)
       return 1;
   }
 
@@ -306,7 +157,7 @@ allocate (addr_t addr, size_t size)
 
     for (j = 0, b = 1 << 7; j <= j1; b >>= 1, j++, k++) {
       if (!(*a & b))
-	return 3;
+        return 3;
       *a &= ~b;
     }
   }
@@ -314,10 +165,7 @@ allocate (addr_t addr, size_t size)
   if (k == 0)
     return 0;
 
-  if (writeAllocation (allocation))
-    return 4;
-
-  memcpy (allocated, allocation, sizeof allocated);
+  memcpy (image + bitmap_offset, allocation, bitmap_size);
   return 0;
 }
 
@@ -326,8 +174,7 @@ allocate (addr_t addr, size_t size)
  * @param addr	the address
  */
 static void
-encodeAddr (octet_t* buf,
-	    addr_t addr)
+encodeAddr (octet_t* buf, addr_t addr)
 {
   assert (addr < (1 << 24));
 
@@ -336,37 +183,14 @@ encodeAddr (octet_t* buf,
   buf[2] = addr >> 16;
 }
 
-/** Update an address in a menu entry
+/** Update an address in a menu entry.
  * @param dest	where to write the address
  * @param addr	the address to be written
- * @return	0 on success, nonzero on failure
  */
-static int
-updateOffset (addr_t dest,
-	      addr_t addr)
+static void
+updateOffset (addr_t dest, addr_t addr)
 {
-  octet_t buf[3];
-
-  if (fseek (cart, cartoffset + dest, SEEK_SET)) {
-    perror ("fseek1(updateOffset)");
-    return -1;
-  }
-  if (sizeof buf != fread (buf, 1, sizeof buf, cart)) {
-    perror ("fread(updateOffset)");
-    return -2;
-  }
-  if (fseek (cart, cartoffset + dest, SEEK_SET)) {
-    perror ("fseek2(updateOffset)");
-    return -3;
-  }
-
-  encodeAddr (buf, addr);
-  if (sizeof buf != fwrite (buf, 1, sizeof buf, cart)) {
-    perror ("fwrite1(updateOffset)");
-    return -4;
-  }
-
-  return 0;
+  encodeAddr (image + dest, addr);
 }
 
 /** Write a submenu reference
@@ -376,36 +200,34 @@ updateOffset (addr_t dest,
  * @return	offset of the reference, ADDR_UNKNOWN on failure
  */
 static addr_t
-writeSubmenu (struct menuent* ent,
-	      addr_t addr,
-	      unsigned lineno)
+writeSubmenu (struct menuent* ent, addr_t addr, unsigned lineno)
 {
   const size_t size = 3 + sizeof *ent;
   addr_t nextAddr = firstAddr + size;
+  octet_t* e = image + firstAddr;
 
-  if (allocate (firstAddr, size))
+  if (allocate (firstAddr, size)) {
     fprintf (stderr, "%u: no space left in menu\n", lineno);
-  else {
-    encodeAddr (ent->prev, menuPrev);
-    encodeAddr (ent->next, ADDR_UNKNOWN);
-    ent->flags = mDirectory;
-
-    /* Adjust the previous menu entry pointer */
-    if (menuPrev != ADDR_UNKNOWN && updateOffset (menuPrev + 3, firstAddr));
-    else if (fseek (cart, cartoffset + firstAddr, SEEK_SET))
-      perror ("fseek3(writeSubmenu)");
-    else if (sizeof *ent != fwrite (ent, 1, sizeof *ent, cart) ||
-	     putc (addr & 0xff, cart) == EOF ||
-	     putc ((addr >> 8) & 0xff, cart) == EOF ||
-	     putc (addr >> 16, cart) == EOF)
-      perror ("fwrite2(writeSubmenu)");
-    else {
-      menuPrev = firstAddr;
-      firstAddr = nextAddr;
-      return nextAddr - 3;
-    }
+    return ADDR_UNKNOWN;
   }
-  return ADDR_UNKNOWN;
+
+  encodeAddr (ent->prev, menuPrev);
+  encodeAddr (ent->next, ADDR_UNKNOWN);
+  ent->flags = mDirectory;
+
+  /* Adjust the previous menu entry pointer */
+  if (menuPrev != ADDR_UNKNOWN)
+    updateOffset (menuPrev + 3, firstAddr);
+
+  memcpy (e, ent, sizeof *ent);
+  e += sizeof *ent;
+  *e++ = (octet_t) addr;
+  *e++ = (octet_t) (addr >>= 8);
+  *e++ = (octet_t) (addr >>= 8);
+
+  menuPrev = firstAddr;
+  firstAddr = nextAddr;
+  return nextAddr - 3;
 }
 
 /** Copy a ROM image to a page.
@@ -481,14 +303,8 @@ copyImage (const uint8_t* data, unsigned size, uint_fast16_t start,
   addr[0] = dest >> 13;
   addr[1] |= dest >> 21;
 
-  if (fseek (cart, dest, SEEK_SET))
-    perror ("fseek(copyImage)");
-  else if (sizeof page != fwrite (page, 1, sizeof page, cart))
-    perror ("fwrite(copyImage)");
-  else
-    return 0;
-
-  return -1;
+  memcpy (image + dest, page, sizeof page);
+  return 0;
 }
 
 /** Close a menu entry.
@@ -534,7 +350,8 @@ closeEntry (unsigned lineno, struct menuent* ent)
       }
       ent->flags--;
     }
-  } else {
+  }
+  else {
     size = end - start;
     addrs[0] = start;
     addrs[1] = start >> 8;
@@ -543,23 +360,26 @@ closeEntry (unsigned lineno, struct menuent* ent)
     addrsize = 4;
   }
 
-  if (allocate (firstAddr, size + addrsize + sizeof *ent))
+  if (allocate (firstAddr, size + addrsize + sizeof *ent)) {
     fprintf (stderr, "%u: no space left in image\n", lineno);
-  else {
-    if (menuPrev != ADDR_UNKNOWN && updateOffset (menuPrev + 3, firstAddr));
-    else if (fseek (cart, cartoffset + firstAddr, SEEK_SET))
-      perror ("fseek(closeEntry)");
-    else if (sizeof *ent != fwrite (ent, 1, sizeof *ent, cart) ||
-	     addrsize != fwrite (addrs, 1, addrsize, cart) ||
-	     size != fwrite (prgData, 1, size, cart))
-      perror ("fwrite(closeEntry)");
-    else {
-      menuPrev = firstAddr;
-      firstAddr += size + addrsize + sizeof *ent;
-      return 0;
-    }
+    return -1;
   }
-  return -1;
+  else {
+    octet_t* e = image + firstAddr;
+
+    if (menuPrev != ADDR_UNKNOWN)
+      updateOffset (menuPrev + 3, firstAddr);
+
+    memcpy (e, ent, sizeof *ent);
+    e += sizeof *ent;
+    memcpy (e, addrs, addrsize);
+    e += addrsize;
+    memcpy (e, prgData, size);
+
+    menuPrev = firstAddr;
+    firstAddr += size + addrsize + sizeof *ent;
+    return 0;
+  }
 }
 
 /** Add a file to a menu entry
@@ -1092,20 +912,87 @@ processFile (FILE* file)
 int
 main (int argc, char** argv)
 {
-  if (argc != 2) {
-    fputs ("usage: ", stderr);
-    fputs (*argv, stderr);
-    fputs (" cart.bin < cartlist.txt\n", stderr);
+  unsigned long size;
+  size_t menusize;
+  char* endp;
+  FILE* f = NULL;
+
+  if (argc != 4) {
+  usage:
+    fprintf (stderr, "usage: %s menu.prg output.img SIZE < filelist.txt\n",
+	     *argv);
     return 1;
   }
 
-  if (openCartridge (argv[1])) {
-    processFile (stdin);
-    fclose (cart);
-    return 0;
+  size = strtoul(argv[3], &endp, 0);
+  if (*endp || size < 131072UL || size > (1UL << 24) || (size & (size - 1)))
+    goto usage;
+
+  image = malloc (size);
+  if (image == NULL) {
+    fprintf (stderr, "%s: cannot allocate %lu bytes\n", *argv, size);
+    return 2;
   }
 
-  if (cart)
-    fclose (cart);
-  return 2;
+  f = fopen (argv[1], "rb");
+
+  if (!f) {
+    fputs (argv[1], stderr);
+    perror (": fopen(reading)");
+  error:
+    free (image);
+    return 2;
+  }
+
+  menusize = fread (image, 1, size, f);
+
+  if (fclose (f)) {
+    fprintf (stderr, "%s: closing %s", *argv, argv[1]);
+    perror (": fclose");
+    goto error;
+  }
+
+  if (menusize < 2 || menusize > 65538 ||
+      image[0] != 0 || image[1] != 0xa0) {
+    fprintf (stderr, "%s: %s does not look valid\n", *argv, argv[1]);
+    goto error;
+  }
+
+  memmove (image, image + 2, menusize -= 2);
+  memset (image + menusize, 0xff, size - menusize);
+  /* Initialize the allocation bitmap. */
+  if (allocate (0, 65536 + 8192) ||
+      (size != 1UL << 24 && allocate (size, (1UL << 24) - size))) {
+    fprintf (stderr, "%s: unable to initialize the allocation for size %lu\n",
+	     *argv, size);
+    goto error;
+  }
+
+  /* Insert the payload. */
+  firstAddr = bitmap_offset + bitmap_size + 3;
+  processFile (stdin);
+  encodeAddr (&image[bitmap_offset + bitmap_size], firstAddr);
+
+  f = fopen (argv[2], "wb");
+
+  if (!f) {
+    fputs (argv[2], stderr);
+    perror (": fopen(writing)");
+    goto error;
+  }
+
+  if (size != fwrite (image, 1, size, f)) {
+    fputs (argv[2], stderr);
+    perror (": fwrite");
+    goto error;
+  }
+
+  if (fclose (f)) {
+    fprintf (stderr, "%s: closing %s", *argv, argv[2]);
+    perror (": fclose");
+    goto error;
+  }
+
+  free (image);
+  return 0;
 }

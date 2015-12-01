@@ -8,7 +8,7 @@ TARGET_FLASH_SRCS = flash4file.c
 PRGS = readme.prg flash4file.prg ramtest.prg banktest.prg
 TARGETS = $(TARGET) $(TARGET_FLASH) $(CBM)
 
-CBM = menu-s.bin flash-s.bin $(PRGS)
+CBM = ultimem512k-s.bin ultimem16m-s.bin $(PRGS)
 SRCS = makecart.c readline.c
 OBJS = $(SRCS:.c=.o)
 TARGET_FLASH_OBJS = $(TARGET_FLASH_SRCS:.c=.o)
@@ -21,7 +21,7 @@ reallyclean: clean
 	rm -f $(TARGETS)
 
 .phony: all clean reallyclean depend
-.SUFFIXES: .s .prg
+.SUFFIXES: .s .prg .bin .img
 
 $(TARGET): $(OBJS)
 	$(CC) $(LDFLAGS) -o $@ $(OBJS)
@@ -31,26 +31,20 @@ $(TARGET_FLASH): $(TARGET_FLASH_OBJS)
 main.o: readline.h
 readline.o: readline.h
 
-menu0.bin: menu.s
-	xa -DN_64K_PAGES=256 -o $@ $<
+ultimem512k-s.img: menu.prg $(PRGS) prg.txt $(TARGET)
+	./$(TARGET) $< $@ 524288 < prg.txt
+ultimem16m-s.img: menu.prg $(PRGS) prg.txt $(TARGET)
+	./$(TARGET) $< $@ 16777216 < prg.txt
 
-menu-s.bin: menu0.bin $(PRGS) prg.txt $(TARGET)
-	cp $< $@
-	./$(TARGET) $@ < prg.txt
-flash-s.bin: menu-s.bin $(TARGET_FLASH)
+.img.bin: $(TARGET_FLASH)
 	./$(TARGET_FLASH) $< $@
-
-menu16m.bin: menu0.bin filelist.txt $(TARGET)
-	cp $< $@
-	./$(TARGET) $@ < filelist.txt
-flash16m.bin: menu16m.bin $(TARGET_FLASH)
-	./$(TARGET_FLASH) $< $@
-
-menu512k.bin: menu.s filelist-small.txt $(TARGET)
-	xa -DN_64K_PAGES=8 -o $@ $<
-	./$(TARGET) $@ < filelist-small.txt
-flash512k.bin: menu512k.bin $(TARGET_FLASH)
-	./$(TARGET_FLASH) $< $@
-
 .s.prg:
 	xa -o $@ $<
+
+# You can adapt these rules yourself, for your own content. Try:
+# make ultimem16m.bin
+# xvic -ultimem ultimem16m.img
+ultimem512k.img: menu.prg filelist.txt $(TARGET)
+	./$(TARGET) $< $@ 524288 < filelist-small.txt
+ultimem16m.img: menu.prg filelist.txt $(TARGET)
+	./$(TARGET) $< $@ 16777216 < filelist.txt

@@ -23,10 +23,6 @@
 ;;;     along with this program; if not, write to the Free Software
 ;;;     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 
-	;; Number of 64KiB pages in the flash memory
-;N_64K_PAGES = 8	; 512 KiB
-;N_64K_PAGES = 16 * 16	; 16 MiB
-
 NAMEBYTES = 16			; 16 bytes per file name
 DIRENTSIZE	= 7+NAMEBYTES	; size of a directory entry in bytes
 cBg		= 8	; background colour
@@ -66,24 +62,11 @@ ultimem_blk_3_5_0k = $50	; BLK3 ROM, BLK5 ROM; nothing at BLK1, BLK2
 ultimem_ioram_0k = 0		; nothing at RAM123, I/O2, I/O3
 ultimem_ioram_3k = 3		; 3k RAM, nothing at I/O2, I/O3
 
+	.word $a000
 *	= $a000
-image_start
 	.word reset		; RESET vector
 	.word reset		; NMI vector
 	.byte $41,$30,$c3,$c2,$cd; cartridge signature a0CBM
-freevec				; pointer to freemem, a singly linked list
-				; of free memory, terminated by $ffffff
-				; (meaning that all memory following the
-				; $ffffff is free)
-	.byte 0, 0, 1		; Exclude the first 64k for the menu software,
-				; so that it can be update without rewriting
-				; the menu items.
-;	.word freemem-$a000
-;	.byte 0
-menuvec
-	.byte 3, 0, 1		; The freemem pointer takes 3 bytes.
-;	.word rootmenu-$a000	; 24-bit vector to the first menu entry
-;	.byte 0
 
 ;;; Constants for the menu interface, for both PAL and NTSC
 FIRST_LINE	= 28	; first visible raster line
@@ -255,13 +238,12 @@ setirq	sta $314
 	sta INPOS-1
 	lda #$60		; rts
 	sta INPOS+2
-	.(
-	ldx #3
-loop	lda menuvec-1,x		; select the first entry of the root menu
-	sta menupos-1,x
-	dex
-	bne loop
-	.)
+	lda #<menuvec
+	sta menupos
+	lda #>menuvec
+	sta menupos+1
+	lda #(menuvec >> 16)
+	sta menupos+2
 	jsr display		; display the menu
 	.(
 	lda #(FIRST_LINE / 2) - 1
@@ -1130,15 +1112,17 @@ reset_cfg = *+1
 block_reset_end
 *	= block_reset_end - block_reset_ + block_reset
 
-	.dsb image_start + 8192 - 256 - *, $ff
-	;; Allocation bitmap (0=8KiB block allocated, 1=available)
-alloc	.byte 0			; The first 64KiB is entirely allocated.
-	.dsb N_64K_PAGES-1, $ff
-				; The remaining 64KiB blocks are available.
-	.dsb image_start + 8192 - *, 0
-				; The unmapped blocks are unavailable.
-image_end
-; Singly linked list of free memory, terminated by $ffffff
+;;; An allocation bitmap (256 bytes; 1 bit for each 8-kilobyte page)
+;;; is located at address $10000 (65536).
+allocb	= $10000
+
+;;; Singly linked list of free memory, terminated by $ffffff.
+;;; The memory from the $ffffff entry to the end of the 8-kilobyte block
+;;; is available.
+freevec	= $10100
+menuvec	= $10103		; Start address of the root menu
+
+;;; Singly linked list of free memory, terminated by $ffffff
 ; (meaning that all memory following the $ffffff is free)
 ;freemem
 ;	.byte $ff, $ff, $ff	;all memory free
