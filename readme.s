@@ -57,7 +57,7 @@ prg	.word nextln
 	.byte $d0, "USH ",RESET," FOR MENU OR",CR,0
 nextln	.word lastln
 	.word 2015
-	.byte $22,CR,UP,"POKE39922,64:SYS64802",$0d,$0d,$0d
+	.byte $22,CR,UP,"POKE40946,64:SYS64802",$0d,$0d,$0d
 	.byte "WWW.IKI.FI/MSMAKELA/8BIT/VFP/"
 	.byte UP,UP,UP,UP,UP,UP,UP,0
 lastln	.word 0
