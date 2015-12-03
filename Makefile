@@ -1,6 +1,6 @@
-CC = gcc
-CFLAGS = -O3 -Wall -std=c89 -D_BSD_SOURCE -pedantic
-#CFLAGS = -g -Wall -std=c89 -D_BSD_SOURCE -pedantic
+CC = clang
+CFLAGS = -O3 -Wall -pedantic
+#CFLAGS = -g -Wall -pedantic
 
 TARGET = makecart
 TARGET_FLASH = flash4file
@@ -8,7 +8,7 @@ TARGET_FLASH_SRCS = flash4file.c
 PRGS = readme.prg flash4file.prg ramtest.prg banktest.prg
 TARGETS = $(TARGET) $(TARGET_FLASH) $(CBM)
 
-CBM = ultimem512k-s.bin ultimem16m-s.bin $(PRGS)
+CBM = ultimem512k-s.bin ultimem8m-s.bin $(PRGS)
 SRCS = makecart.c readline.c
 OBJS = $(SRCS:.c=.o)
 TARGET_FLASH_OBJS = $(TARGET_FLASH_SRCS:.c=.o)
@@ -31,20 +31,22 @@ $(TARGET_FLASH): $(TARGET_FLASH_OBJS)
 main.o: readline.h
 readline.o: readline.h
 
-ultimem512k-s.img: menu.prg $(PRGS) prg.txt $(TARGET)
+ultimem512k-s.img: menu.img $(PRGS) prg.txt $(TARGET)
 	./$(TARGET) $< $@ 524288 < prg.txt
-ultimem16m-s.img: menu.prg $(PRGS) prg.txt $(TARGET)
-	./$(TARGET) $< $@ 16777216 < prg.txt
+ultimem8m-s.img: menu.img $(PRGS) prg.txt $(TARGET)
+	./$(TARGET) $< $@ 8388608 < prg.txt
 
 .img.bin: $(TARGET_FLASH)
 	./$(TARGET_FLASH) $< $@
 .s.prg:
 	xa -o $@ $<
+menu.img: menu.s
+	xa -o $@ $<
 
 # You can adapt these rules yourself, for your own content. Try:
-# make ultimem16m.bin
-# xvic -ultimem ultimem16m.img
-ultimem512k.img: menu.prg filelist.txt $(TARGET)
+# make ultimem8m.bin
+# xvic -ultimem ultimem8m.img
+ultimem512k.img: menu.img filelist.txt $(TARGET)
 	./$(TARGET) $< $@ 524288 < filelist-small.txt
-ultimem16m.img: menu.prg filelist.txt $(TARGET)
-	./$(TARGET) $< $@ 16777216 < filelist.txt
+ultimem8m.img: menu.img filelist.txt $(TARGET)
+	./$(TARGET) $< $@ 8388608 < filelist.txt

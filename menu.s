@@ -62,7 +62,6 @@ ultimem_blk_3_5_0k = $50	; BLK3 ROM, BLK5 ROM; nothing at BLK1, BLK2
 ultimem_ioram_0k = 0		; nothing at RAM123, I/O2, I/O3
 ultimem_ioram_3k = 3		; 3k RAM, nothing at I/O2, I/O3
 
-	.word $a000
 *	= $a000
 	.word reset		; RESET vector
 	.word reset		; NMI vector

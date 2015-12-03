@@ -952,13 +952,11 @@ main (int argc, char** argv)
     goto error;
   }
 
-  if (menusize < 2 || menusize > 65538 ||
-      image[0] != 0 || image[1] != 0xa0) {
+  if (menusize > 65536) {
     fprintf (stderr, "%s: %s does not look valid\n", *argv, argv[1]);
     goto error;
   }
 
-  memmove (image, image + 2, menusize -= 2);
   memset (image + menusize, 0xff, size - menusize);
   /* Initialize the allocation bitmap. */
   if (allocate (0, 65536 + 8192) ||
