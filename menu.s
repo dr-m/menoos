@@ -33,8 +33,9 @@ cFgD		= 7	; foreground colour for subdirectory entry
 mout	= $d1			; pointer for writing menu characters
 cout	= $c3			; pointer for colourising menu entries
 mbits	= $f7			; bit store for menu characters
+tmp	= mbits			; temporary location used by getbyt1
 typefl	= $f9			; directory entry type
-tmpos	= $f9			; temporary position, 24 bits
+tmpos	= typefl		; temporary position, 24 bits
 menupos	= $fc			; menu position, 24 bits
 pagesiz	= $ff			; page size in bytes is MENULINES / 2
 
@@ -752,22 +753,24 @@ save4	cmp #2		; spend the rest of the cycles
 getbyt1	lda menupos
 	sta INPOS
 	lda menupos+1
-	sta ultimem_blk3
+	sta tmp
 	and #$1f
 	ora #$60
 	sta INPOS+1
 	lda menupos+2
 	lsr
-	ror ultimem_blk3
+	ror tmp
 	lsr
-	ror ultimem_blk3
+	ror tmp
 	lsr
-	ror ultimem_blk3
+	ror tmp
 	lsr
-	ror ultimem_blk3
+	ror tmp
 	lsr
-	ror ultimem_blk3
 	sta ultimem_blk3+1
+	lda tmp
+	ror
+	sta ultimem_blk3
 	;; read a byte from the ROM via BLK3
 getbyt
 	jsr INPOS-1		; read the byte
