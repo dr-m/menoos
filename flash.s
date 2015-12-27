@@ -51,6 +51,8 @@ f001	= flash + 1		; flash address 1
 f555	= flash + $555		; flash address $555
 f2aa	= flash + $2aa		; flash address $2aa
 
+toggle	= $44			; the flash toggle bits (DQ6 and DQ2)
+
 #if FILEIO
 st	= $90			; I/O status word
 curlf	= $b8			; current logical file
@@ -358,8 +360,8 @@ progn	jsr read
 				; because it would read from the address first.
 ppoll	lda f000		; poll the operation status
 	eor f000
-	and #$44		; bits 2 and 6 ($44) toggling?
-	eor #$44
+	and #toggle		; bits toggling?
+	eor #toggle
 	beq ppoll		; yes, keep polling
 	lda #$f0		; switch to reading array data
 	sta flash		; poke x, $f0 (read array data)
@@ -419,8 +421,8 @@ erasepoll
 epollx	ldx #progress_end - progress - 1
 epoll	lda f000		; poll the device until operation complete
 	eor f000
-	and #$44		; bits 2 and 6 ($44) toggling?
-	eor #$44
+	and #toggle		; bits toggling?
+	eor #toggle
 	bne erased		; no, completed
 	lda progress,x
 	sta (crsrchr),y
