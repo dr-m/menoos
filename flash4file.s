@@ -461,34 +461,39 @@ progress
 	.byte 109,112,110,125
 progress_end
 
+CR	= 13			; Carriage return
+WHITE	= 5			; Switch to white text (neutral)
+RED	= 28			; Switch to red text (error)
+GREEN	= 30			; Switch to green text (successful)
+
 mfr_mismatch
-	.byte "UNKNOWN MANUFACTURER,", 13, "GOT ID ", 0
+	.byte "UNKNOWN MANUFACTURER,", CR, "GOT ID ", 0
 dev_mismatch
-	.byte "UNKNOWN DEVICE,", 13, "GOT ID ", 0
+	.byte "UNKNOWN DEVICE,", CR, "GOT ID ", 0
 unknown_op
-	.byte 28, "UNKNOWN OP", 5, 0
+	.byte RED, "UNKNOWN OP", WHITE, 0
 file_read
-	.byte 28, "FILE READ FAILURE", 5, 0
+	.byte RED, "FILE READ FAILURE", WHITE, 0
 erase_sec_in_progress
 	.byte "ERASE SEC ", 0
 erase_sec_in_progress_at
-	.byte 13, "AT ", 0
+	.byte CR, "AT ", 0
 erase_in_progress
 	.byte "ERASE"
 erase_in_progress2
 	.byte ": ", 0
 operation_complete
-	.byte 30, "OK", 5, 13, 0
+	.byte GREEN, "OK", WHITE, CR, 0
 erase_failure
-	.byte 28, "FAILED", 5, 13, "FIRST CELL IS ", 0
+	.byte RED, "FAILED", WHITE, CR, "FIRST CELL IS ", 0
 programming
 	.byte "WRITE ", 0
 programming_size
-	.byte " BYTES", 13, "TO ", 0
+	.byte " BYTES", CR, "TO ", 0
 programming_size_end
 	.byte ": ", 0
 verify_failure
-	.byte 28, "FAILED", 5, 13, "AT ", 0
+	.byte RED, "FAILED", WHITE, CR, "AT ", 0
 verify_failure_read
 	.byte " READ: ", 0
 
