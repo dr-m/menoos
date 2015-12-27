@@ -25,6 +25,23 @@
 
 flash	= $6000			; base address of the flash ROM (BLK3)
 ultimem	= $9ff0			; Vic UltiMem control registers
+ultimem_cfg = ultimem		; UltiMem configuration register
+ultimem_cfg_dis = $80		; disable the UltiMem registers
+ultimem_cfg_reset = $40		; assert RESET for one clock cycle
+ultimem_cfg_led = 1		; UltiMem LED
+ultimem_cfg_noled = 0		; UltiMem LED off
+ultimem_ioram = ultimem + 1	; 00|I/O3|I/O2|RAM123 config
+ultimem_blk = ultimem + 2	; BLK5|BLK3|BLK2|BLK1 config
+ultimem_id = ultimem + 3
+ultimem_ram = ultimem + 4	; RAM123 address register (lo/hi)
+ultimem_io = ultimem + 6	; I/O2 and I/O3 address register (lo/hi)
+ultimem_blk1 = ultimem + 8	; BLK1 address register (lo/hi)
+ultimem_blk2 = ultimem + 10	; BLK2 address register (lo/hi)
+ultimem_blk3 = ultimem + 12	; BLK3 address register (lo/hi)
+ultimem_blk5 = ultimem + 14	; BLK5 address register (lo/hi)
+
+ultimem_id_8m = $17		; 8MiB flash + 1MiB RAM
+ultimem_id_512k = $18		; 512KiB flash + 512KiB RAM
 
 MFR_ID	= $c2			; manufacturer ID
 DEV_ID	= $c9			; device ID
@@ -88,27 +105,43 @@ fn
 	.dsb fn-*+17, $3a
 	.byte 0
 nextln	.word 0
-start	sei
-	lda ultimem+2
-	sta ultimem2_save
-	lda ultimem+12
-	sta ultimem12_save
-	lda ultimem+13
-	sta ultimem13_save
+start	jsr b_setnam		; set the file name
+	sei
+	lda $9f55		; Re-enable the UltiMem registers
+	lda $9faa		; if they were disabled previously.
+	lda $9f01
+	lda ultimem_id
+	cmp #ultimem_id_8m
+	beq start_ok
+	cmp #ultimem_id_512k
+	beq start_ok
+	cli
+	printmsg_rts(ultimem_not_detected)
+start_ok
+	sbc #ultimem_id_8m
+	pha
+	lda ultimem_blk
+	sta ultimem_blk_save
+	lda ultimem_blk3
+	sta ultimem_blk3lo_save
+	lda ultimem_blk3 + 1
+	sta ultimem_blk3hi_save
 	setcolor(cOK)
 	lda #cTEXT
 	sta txtcolor
 	lda #$10
-	sta ultimem+2		; BLK3 flash ROM enable
+	sta ultimem_blk		; BLK3 flash ROM enable
 	lda #0
-	sta ultimem+12		; BLK3 bank select low
-	sta ultimem+13		; BLK3 bank select high
+	sta ultimem_blk3	; BLK3 bank select low
+	sta ultimem_blk3 + 1	; BLK3 bank select high
 	ldy #$f0
 	sty flash		; poke x, $f0 (read array data)
 	ldx #$90		; $90 (autoselect)
 	jsr command
+	pla
+	tax
 	lda f000		; read 0 (manufacturer id)
-	cmp #MFR_ID
+	cmp mfr_id,x
 	beq mfr_ok
 
 	sty flash		; poke x, $f0 (read array data)
@@ -121,7 +154,7 @@ start	sei
 mfr_ok
 	lda f001		; read 1 (device id)
 	sty flash		; poke x, $f0 (read array data)
-	cmp #DEV_ID
+	cmp dev_id,x
 	beq dev_ok
 
 	pha
@@ -131,7 +164,6 @@ mfr_ok
 	jmp error_println_exit
 
 dev_ok
-	jsr b_setnam		; setnam
 	ldx #1
 	stx curlf
 	dex
@@ -179,14 +211,14 @@ exit	lda #1
 	jsr close
 	jsr clrchn
 	lda #0			; exit
-ultimem2_save = *-1
-	sta ultimem+2
+ultimem_blk_save = *-1
+	sta ultimem_blk
 	lda #0
-ultimem12_save = *-1
-	sta ultimem+12
+ultimem_blk3lo_save = *-1
+	sta ultimem_blk3
 	lda #0
-ultimem13_save = *-1
-	sta ultimem+13
+ultimem_blk3hi_save = *-1
+	sta ultimem_blk3 + 1
 	cli
 	rts
 
@@ -229,9 +261,9 @@ program	jsr read		; parameter => size (16 bits)
 	rol tmp
 	asl
 	rol tmp
-	sta ultimem+12
+	sta ultimem_blk3
 	lda tmp
-	sta ultimem+13
+	sta ultimem_blk3 + 1
 	lda pout+1
 	and #$1f
 	ora #>flash
@@ -281,9 +313,9 @@ progok	inc pout		; increment the address, wrap if necessary
 	bpl prog
 	lda #>flash		; wrap the bank at $c000
 	sta pout+1
-	inc ultimem+12
+	inc ultimem_blk3
 	bne prog
-	inc ultimem+13
+	inc ultimem_blk3 + 1
 	bne prog		; branch always
 op_all_complete
 	pla			; discard the return address
@@ -355,9 +387,9 @@ erase_blk
 	rol tmp
 	asl
 	rol tmp
-	sta ultimem+12
+	sta ultimem_blk3
 	lda tmp
-	sta ultimem+13
+	sta ultimem_blk3 + 1
 	printmsg(erase_sec_in_progress_at)
 	lda #0
 	sta pout
@@ -372,9 +404,9 @@ erase_blk
 
 	;; print the current flash ROM address
 printaddr
-	lda ultimem+12
+	lda ultimem_blk3
 	sta tmp
-	lda ultimem+13		; read the most significant bits of the address
+	lda ultimem_blk3 + 1	; read the most significant bits of the address
 	asl tmp
 	rol
 	asl tmp
@@ -419,15 +451,20 @@ command	lda #$aa
 	sta f2aa
 	stx f555		; poke $555, command
 	rts
+
+ultimem_not_detected
+	.byte "ULTIMEM NOT DETECTED", 0
+mfr_id	.byte $c2, $1
+dev_id	.byte $c9, $a4
 	;; progress indicator
 progress
 	.byte 109,112,110,125
 progress_end
 
 mfr_mismatch
-	.byte "UNEXPECTED MANUFACTURER", 13, ", GOT ID ", 0
+	.byte "UNKNOWN MANUFACTURER,", 13, "GOT ID ", 0
 dev_mismatch
-	.byte "UNEXPECTED DEVICE", 13, ", GOT ID ", 0
+	.byte "UNKNOWN DEVICE,", 13, "GOT ID ", 0
 unknown_op
 	.byte 28, "UNKNOWN OP", 5, 0
 file_read
