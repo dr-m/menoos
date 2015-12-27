@@ -5,7 +5,7 @@ CFLAGS = -O3 -Wall -pedantic
 TARGET = makecart
 TARGET_FLASH = flash4file
 TARGET_FLASH_SRCS = flash4file.c
-PRGS = readme.prg flash4file.prg ramtest.prg banktest.prg
+PRGS = readme.prg #flash4file.prg ramtest.prg banktest.prg
 TARGETS = $(TARGET) $(TARGET_FLASH) $(CBM)
 
 CBM = flash512k.prg flash8m.prg $(PRGS)

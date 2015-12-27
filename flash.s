@@ -1,4 +1,4 @@
-;;; @file flash4file.s
+;;; @file flash.s
 ;;; Flash programming software for the Vic UltiMem
 ;;; @author Marko Mäkelä (marko.makela@iki.fi)
 
@@ -43,15 +43,12 @@ ultimem_blk5 = ultimem + 14	; BLK5 address register (lo/hi)
 ultimem_id_8m = $17		; 8MiB flash + 1MiB RAM
 ultimem_id_512k = $18		; 512KiB flash + 512KiB RAM
 
-MFR_ID	= $c2			; manufacturer ID
-DEV_ID	= $c9			; device ID
-
 f000	= flash			; flash address 0
 f001	= flash + 1		; flash address 1
 f555	= flash + $555		; flash address $555
 f2aa	= flash + $2aa		; flash address $2aa
 
-toggle	= $44			; the flash toggle bits (DQ6 and DQ2)
+toggle	= $40			; the flash toggle bit (DQ6)
 
 #if FILEIO
 st	= $90			; I/O status word
@@ -71,6 +68,7 @@ size	= $a8			; size of block being programmed (16 bits)
 pin	= $fd			; pointer to source address (2 bytes)
 #endif
 tmp	= $ff			; auxiliary memory
+tmp2	= $100			; auxiliary memory
 
 ;;; I/O routines
 strout	= $cb1e			; output a NUL-terminated string
@@ -312,18 +310,22 @@ program
 	sta pout
 	jsr read
 	sta pout+1
-	jsr read
 	sta tmp
-	lda pout+1
-	asl
-	rol tmp
-	asl
-	rol tmp
-	asl
-	rol tmp
-	sta ultimem_blk3
-	lda tmp
+	jsr read
+	sta tmp2
+	lda #0
+	asl tmp
+	rol tmp2
+	rol
+	asl tmp
+	rol tmp2
+	rol
+	asl tmp
+	rol tmp2
+	rol
 	sta ultimem_blk3 + 1
+	lda tmp2
+	sta ultimem_blk3
 	lda pout+1
 	and #$1f
 	ora #>flash
@@ -361,8 +363,7 @@ progn	jsr read
 ppoll	lda f000		; poll the operation status
 	eor f000
 	and #toggle		; bits toggling?
-	eor #toggle
-	beq ppoll		; yes, keep polling
+	bne ppoll		; yes, keep polling
 	lda #$f0		; switch to reading array data
 	sta flash		; poke x, $f0 (read array data)
 	tya
@@ -371,7 +372,6 @@ ppoll	lda f000		; poll the operation status
 progok	inc pout		; increment the address, wrap if necessary
 	bne prog
 	inc pout+1
-	bit pout+1
 	bpl prog
 	lda #>flash		; wrap the bank at $c000
 	sta pout+1
@@ -422,8 +422,7 @@ epollx	ldx #progress_end - progress - 1
 epoll	lda f000		; poll the device until operation complete
 	eor f000
 	and #toggle		; bits toggling?
-	eor #toggle
-	bne erased		; no, completed
+	beq erased		; no, completed
 	lda progress,x
 	sta (crsrchr),y
 	dex
@@ -475,25 +474,26 @@ erase_blk
 
 	;; print the current flash ROM address
 printaddr
+	lda pout+1
+	asl
+	asl
+	asl
+	sta tmp2
 	lda ultimem_blk3
 	sta tmp
 	lda ultimem_blk3 + 1	; read the most significant bits of the address
-	asl tmp
-	rol
-	asl tmp
-	rol
-	asl tmp
-	rol
-	asl tmp
-	rol
-	asl tmp
-	rol
-	asl tmp
-	rol
+	lsr
+	ror tmp
+	ror tmp2
+	lsr
+	ror tmp
+	ror tmp2
+	lsr
+	ror tmp
+	ror tmp2
+	lda tmp
 	jsr hex2
-	lda pout+1
-	and #$1f
-	ora tmp
+	lda tmp2
 	jsr hex2
 	lda pout
 	;; print two hexadecimal digits in .A
