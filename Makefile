@@ -8,7 +8,7 @@ TARGET_FLASH_SRCS = flash4file.c
 PRGS = readme.prg flash4file.prg ramtest.prg banktest.prg
 TARGETS = $(TARGET) $(TARGET_FLASH) $(CBM)
 
-CBM = ultimem512k-s.bin ultimem8m-s.bin $(PRGS)
+CBM = flash512k.prg flash8m.prg $(PRGS)
 SRCS = makecart.c readline.c
 OBJS = $(SRCS:.c=.o)
 TARGET_FLASH_OBJS = $(TARGET_FLASH_SRCS:.c=.o)
@@ -40,6 +40,14 @@ ultimem8m-s.img: menu.img $(PRGS) prg.txt $(TARGET)
 	./$(TARGET_FLASH) $< $@
 .s.prg:
 	xa -o $@ $<
+flash4file.prg: flash.s
+	xa -DFILEIO=1 -o $@ $<
+flash8m.prg: flash.s ultimem8m-s.bin
+	xa -DFILEIO=0 -o $@ $<
+	cat ultimem8m-s.bin >> $@
+flash512k.prg: flash.s ultimem512k-s.bin
+	xa -DFILEIO=0 -o $@ $<
+	cat ultimem512k-s.bin >> $@
 menu.img: menu.s
 	xa -o $@ $<
 

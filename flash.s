@@ -51,20 +51,28 @@ f001	= flash + 1		; flash address 1
 f555	= flash + $555		; flash address $555
 f2aa	= flash + $2aa		; flash address $2aa
 
+#if FILEIO
 st	= $90			; I/O status word
 curlf	= $b8			; current logical file
 curfa	= $ba			; current first address (device number)
 cursa	= $b9			; current secondary address
+#endif
 crsrchr	= $d1			; cursor position in screen memory
 crsr_x	= $d3			; current cursor column
 crsrcol	= $f3			; cursor position in color memory
 txtcolor= 646			; current text color
 pout	= $fb			; pointer to flash address (2 bytes)
+#if FILEIO
 size	= $fd			; size of block being programmed (16 bits)
+#else
+size	= $a8			; size of block being programmed (16 bits)
+pin	= $fd			; pointer to source address (2 bytes)
+#endif
 tmp	= $ff			; auxiliary memory
 
 ;;; I/O routines
 strout	= $cb1e			; output a NUL-terminated string
+#if FILEIO
 setmsg	= $ff90			; control KERNAL messages
 setlfs	= $ffba			; set logical, first and second address
 b_setnam= $e254			; parse and set file name in BASIC
@@ -74,6 +82,7 @@ close	= $ffc3			; close a specified logical file
 chkin	= $ffc6			; open channel for input
 clrchn	= $ffcc			; clear input and output redirection
 chrin	= $ffcf			; input character from channel
+#endif
 chrout	= $ffd2			; output a character
 
 cTEXT	= 1			; white text color
@@ -89,8 +98,13 @@ color	= $900f			; color register
 #define printmsg(x) lda#<x:ldy#>x:jsr strout
 #define printmsg_rts(x) lda#<x:ldy#>x:jmp strout
 
-	.word $1001
-	*=$1001
+#if FILEIO
+prgstart = $1001
+#else
+prgstart = $1201
+#endif
+	.word prgstart
+	*=prgstart
 prg	.word nextln
 	.word 2015
 	.byte $9e		; SYS
@@ -98,14 +112,21 @@ prg	.word nextln
 	.byte $30 + ((start - (start / 1000 * 1000)) / 100)
 	.byte $30 + ((start - (start / 100 * 100)) / 10)
 	.byte $30 + (start - (start / 10 * 10))
+#if FILEIO
 	.byte $22		; image file name in quotes
 fn
 	.byte "ULTIMEM.BIN"
 	.byte $22
 	.dsb fn-*+17, $3a
+#endif
 	.byte 0
 nextln	.word 0
+#if FILEIO
 start	jsr b_setnam		; set the file name
+#else
+	.word ops		; pointer to the operation script
+start
+#endif
 	sei
 	lda $9f55		; Re-enable the UltiMem registers
 	lda $9faa		; if they were disabled previously.
@@ -164,6 +185,7 @@ mfr_ok
 	jmp error_println_exit
 
 dev_ok
+#if FILEIO
 	ldx #1
 	stx curlf
 	dex
@@ -203,13 +225,38 @@ read_fail
 	pla
 file_read_error
 	printmsg(file_read)
+#else
+	lda #<ops
+	sta pin
+	lda #>ops
+	sta pin+1
+	ldx #0
+	lda (pin,x)		; read the first opcode without preincrement
+	jsr op_do
+oploop	ldx #0
+	jsr read
+	jsr op_do
+	jmp oploop
+	;; read the next byte at the input position (.X must be 0)
+read	inc pin
+	bne readpin
+	inc pin+1
+	bpl readpin
+	printmsg(input_overflow)
+	.byte 2			; hang to prevent further corruption
+readpin	lda (pin,x)
+	rts
+#endif
 error_println_exit
 	lda #$0d		; output a carriage return (line break)
 	jsr chrout
 	setcolor(cERR)		; flag error status
-exit	lda #1
+exit
+#if FILEIO
+	lda #1
 	jsr close
 	jsr clrchn
+#endif
 	lda #0			; exit
 ultimem_blk_save = *-1
 	sta ultimem_blk
@@ -224,6 +271,12 @@ ultimem_blk3hi_save = *-1
 
 	;; execute the operation in .A
 op_do	pha
+#if FILEIO
+#else
+	lda pin+1
+	jsr hex2
+	lda pin
+#endif
 	jsr hex2
 	lda #$20
 	jsr chrout
@@ -244,7 +297,12 @@ op_unknown
 	jmp error_println_exit
 
 	;; program data
-program	jsr read		; parameter => size (16 bits)
+program
+#if FILEIO
+#else
+	ldx #0
+#endif
+	jsr read		; parameter => size (16 bits)
 	sta size
 	jsr read
 	sta size+1
@@ -287,7 +345,9 @@ prog	clc
 	beq op_complete
 progn	jsr read
 	tay
+#if FILEIO
 	ldx #0
+#endif
 	eor (pout,x)
 	beq progok		; already programmed (skip)
 	ldx #$a0
@@ -320,9 +380,11 @@ progok	inc pout		; increment the address, wrap if necessary
 op_all_complete
 	pla			; discard the return address
 	pla			; (return to caller's caller)
+#if FILEIO
 	setcolor(cOK)
 	printmsg(operation_complete)
 	jmp exit
+#endif
 op_complete
 	setcolor(cOK)
 	printmsg_rts(operation_complete)
@@ -331,6 +393,13 @@ verror	pla			; discard the return address
 	pla			; (return to caller's caller)
 	printmsg(verify_failure)
 	jsr printaddr
+#if FILEIO
+#else
+	printmsg(verify_failure_wrote)
+	ldx #0
+	lda (pin,x)
+	jsr hex2
+#endif
 	printmsg(verify_failure_read)
 	ldx #0
 	lda (pout,x)
@@ -472,8 +541,13 @@ dev_mismatch
 	.byte "UNKNOWN DEVICE,", CR, "GOT ID ", 0
 unknown_op
 	.byte RED, "UNKNOWN OP", WHITE, 0
+#if FILEIO
 file_read
 	.byte RED, "FILE READ FAILURE", WHITE, 0
+#else
+input_overflow
+	.byte "INPUT BUFFER OVERFLOW", CR, 0
+#endif
 erase_sec_in_progress
 	.byte "ERASE SEC ", 0
 erase_sec_in_progress_at
@@ -494,9 +568,24 @@ programming_size_end
 	.byte ": ", 0
 verify_failure
 	.byte RED, "FAILED", WHITE, CR, "AT ", 0
+#if FILEIO
+#else
+verify_failure_wrote
+	.byte CR, "WROTE: ", 0
+#endif
 verify_failure_read
 	.byte " READ: ", 0
 
 	;; jump table of operation codes
 optab	.word op_all_complete-1, erase-1, erase_blk-1, program-1
-ops
+ops	;; operations to be performed (terminated by 0)
+;	.byte 1			; erase chip
+
+;	.byte 2			; erase sector
+;	.byte 0			; parameter => sector number (0..63, A21..A16)
+
+;	.byte 3			; write data
+;	.word image_end-image_start
+;	.byte 0, 0, 0		; at this address (little endian)
+;#include "content.s"		; the data (defines image_start and image_end)
+;	.byte 0			; end of operations
