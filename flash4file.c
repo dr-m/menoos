@@ -54,6 +54,11 @@ main (int argc, char** argv)
   gotc:
     switch (c) {
     case 0xff:
+      if (pos == 0) {
+	if (++ofs < 16 << 20)
+	  continue;
+	break;
+      }
       c = getc (cart);
       ungetc (c, cart);
       if (c == 0xff || c == EOF) {
