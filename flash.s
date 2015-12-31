@@ -162,7 +162,7 @@ start_ok
 	pla
 	tax
 	lda f000		; read 0 (manufacturer id)
-	cmp mfr_id,x
+	cmp #MFR_ID
 	beq mfr_ok
 
 	sty flash		; poke x, $f0 (read array data)
@@ -525,8 +525,8 @@ command	lda #$aa
 
 ultimem_not_detected
 	.byte "ULTIMEM NOT DETECTED", 0
-mfr_id	.byte $c2, $1
-dev_id	.byte $c9, $a4
+MFR_ID	= $01			; manufacturer ID
+dev_id	.byte $7e, $a4		; device ID (S29GL064N, Am29F040B)
 	;; progress indicator
 progress
 	.byte 109,112,110,125
