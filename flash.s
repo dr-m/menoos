@@ -140,6 +140,7 @@ start
 	printmsg_rts(ultimem_not_detected)
 start_ok
 	sbc #ultimem_id_8m
+	eor #1
 	pha
 	lda ultimem_blk
 	sta ultimem_blk_save
@@ -173,7 +174,7 @@ start_ok
 	jmp error_println_exit
 
 mfr_ok
-	lda f001		; read 1 (device id)
+	lda f001,x		; read 1 or 2 (device id)
 	sty flash		; poke x, $f0 (read array data)
 	cmp dev_id,x
 	beq dev_ok
@@ -526,7 +527,7 @@ command	lda #$aa
 ultimem_not_detected
 	.byte "ULTIMEM NOT DETECTED", 0
 MFR_ID	= $01			; manufacturer ID
-dev_id	.byte $7e, $a4		; device ID (S29GL064N, Am29F040B)
+dev_id	.byte $a4, $7e		; device ID (Am29F040B, S29GL064N)
 	;; progress indicator
 progress
 	.byte 109,112,110,125
