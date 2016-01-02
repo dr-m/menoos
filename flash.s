@@ -7,7 +7,7 @@
 ;;; or xa (xa65) v2.3.5
 ;;; Written by Andre Fachat, Jolse Maginnis, David Weinehall and Cameron Kaiser
 
-;;; Copyright © 2003,2010,2011,2012,2015 Marko Mäkelä (marko.makela@iki.fi)
+;;; Copyright © 2003,2010-2012,2015-2016 Marko Mäkelä (marko.makela@iki.fi)
 ;;;
 ;;;     This program is free software; you can redistribute it and/or modify
 ;;;     it under the terms of the GNU General Public License as published by
@@ -40,14 +40,10 @@ ultimem_blk2 = ultimem + 10	; BLK2 address register (lo/hi)
 ultimem_blk3 = ultimem + 12	; BLK3 address register (lo/hi)
 ultimem_blk5 = ultimem + 14	; BLK5 address register (lo/hi)
 
-ultimem_id_8m = $17		; 8MiB flash + 1MiB RAM
-ultimem_id_512k = $18		; 512KiB flash + 512KiB RAM
+ultimem_id_8m = $11		; 8MiB flash + 1MiB RAM
+ultimem_id_512k = $12		; 512KiB flash + 512KiB RAM
 
 f000	= flash			; flash address 0
-f001	= flash + 1		; flash address 1
-f555	= flash + $555		; flash address $555
-f2aa	= flash + $2aa		; flash address $2aa
-
 toggle	= $40			; the flash toggle bit (DQ6)
 
 #if FILEIO
@@ -131,16 +127,21 @@ start
 	lda $9f55		; Re-enable the UltiMem registers
 	lda $9faa		; if they were disabled previously.
 	lda $9f01
+	.(
+	ldx #unit_id_end-unit_id-1
 	lda ultimem_id
-	cmp #ultimem_id_8m
-	beq start_ok
-	cmp #ultimem_id_512k
-	beq start_ok
+id	cmp unit_id,x
+	beq id_ok
+	dex
+	bpl id
 	cli
 	printmsg_rts(ultimem_not_detected)
-start_ok
-	sbc #ultimem_id_8m
-	eor #1
+id_ok	lda autosel_lo,x
+	sta iautosel
+	lda autosel_hi,x
+	sta iautosel+1
+	.)
+	txa
 	pha
 	lda ultimem_blk
 	sta ultimem_blk_save
@@ -162,8 +163,8 @@ start_ok
 	jsr command
 	pla
 	tax
-	lda f000		; read 0 (manufacturer id)
-	cmp #MFR_ID
+	lda flash		; read flash address 0 (manufacturer id)
+	cmp mfr_id,x
 	beq mfr_ok
 
 	sty flash		; poke x, $f0 (read array data)
@@ -173,8 +174,10 @@ start_ok
 	jsr hex2
 	jmp error_println_exit
 
-mfr_ok
-	lda f001,x		; read 1 or 2 (device id)
+mfr_ok	lda dev_id_offs,x
+	tay
+	lda flash,y		; read device ID
+	ldy #$f0
 	sty flash		; poke x, $f0 (read array data)
 	cmp dev_id,x
 	beq dev_ok
@@ -518,17 +521,37 @@ doprint
 
 	;; issue a command in .X, trash .A
 command	lda #$aa
-	sta f555
+	jmp autosel		; self-modifying code!
+iautosel = *-2			; jump vector to the flash autoselect sequence
+autosel	sta flash+$555		; magic sequence for the Am29F040B
 	lda #$55
-	sta f2aa
-	stx f555		; poke $555, command
+	sta flash+$2aa
+	stx flash+$555
+	rts
+autose1	sta flash+$aaa		; magic sequence for the S29GL064N
+	lda #$55
+	sta flash+$555
+	stx flash+$aaa
 	rts
 
 ultimem_not_detected
 	.byte "ULTIMEM NOT DETECTED", 0
-MFR_ID	= $01			; manufacturer ID
-dev_id	.byte $a4, $7e		; device ID (Am29F040B, S29GL064N)
-	;; progress indicator
+
+	;; UltiMem unit type identifier
+unit_id	.byte ultimem_id_512k, ultimem_id_8m
+unit_id_end
+	;; flash autoselect sequence for each unit_id
+autosel_lo	.byte <autosel, <autose1
+autosel_hi	.byte >autosel, >autose1
+	;; manufacturer ID for each unit_id
+mfr_id	.byte 1, 1
+	;; address of the flash device ID byte
+dev_id_offs
+	.byte 1, 2
+	;; device ID
+dev_id	.byte $a4, $7e		; Am29F040B, S29GL064N
+
+	;; erase progress indicator
 progress
 	.byte 109,112,110,125
 progress_end
