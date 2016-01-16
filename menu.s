@@ -7,7 +7,7 @@
 ;;; or xa (xa65) v2.3.5
 ;;; Written by Andre Fachat, Jolse Maginnis, David Weinehall and Cameron Kaiser
 
-;;; Copyright © 2001,2003,2005,2009,2010,2015 Marko Mäkelä (marko.makela@iki.fi)
+;;; Copyright © 2001-2016 Marko Mäkelä (marko.makela@iki.fi)
 ;;;
 ;;;     This program is free software; you can redistribute it and/or modify
 ;;;     it under the terms of the GNU General Public License as published by
@@ -87,7 +87,7 @@ TIMER_VALUE_N	= LINES_N * LINECYCLES_N - VIA_RELOAD_TIME
 MENUWIDTH	= 16	; number of characters per menu entry
 MENULINES_P	= 31	; number of menu entries on the screen, PAL
 MENULINES_N	= 29	; number of menu entries on the screen, NTSC
-RASTERLINE_P	= (FIRST_LINE + LINES_P) / 4 - 2 * MENULINES_P + 4 * (MENULINES_P / 2) - 5
+RASTERLINE_P	= (FIRST_LINE + LINES_P) / 4 - 2 * MENULINES_P + 4 * (MENULINES_P / 2) - 6
 SCREENTOP_P	= (FIRST_LINE + LINES_P) / 4 - 2 * MENULINES_P
 SCREENLEFT_P	= (LAST_COLUMN_P + FIRST_COLUMN_P) / 2 - MENUWIDTH
 
@@ -275,13 +275,11 @@ coarse	cpx $9004
 	.(
 	ldy #9
 	bit $24
-fine	lda $9003
-	bit $24
-	ldx #8
-	nop
-	nop
-	nop
-delay	dex			; wait x*5 cycles
+fine	lda $9003		; loop to wait LINECYCLES_P=71 or 70 cycles
+	tax
+	tax
+	ldx #10
+delay	dex			; wait x*5-1 cycles
 	bne delay
 #if (*/256) - (delay/256)
 #error "page boundary crossed, timing affected"
@@ -297,7 +295,10 @@ delay	dex			; wait x*5 cycles
 
 	lda #<TIMER_VALUE_P
 	ldx #>TIMER_VALUE_P
-	ldy #3
+	ldy #6
+	nop
+	nop
+	nop
 bnetvst	bne tvstart
 
 	;; NTSC mode
@@ -319,12 +320,13 @@ coarse	cpx $9004
 	.(
 	ldy #9
 	bit $24
-fine	ldx $9003
-	txa
-	bit $24
-	bit $24
+fine	lda $9003		; loop to wait LINECYCLES_N=65 or 64 cycles
+	tax
+	tax
+	tax
+	tax
 	ldx #8
-delay	dex
+delay	dex			; wait x*5-1 cycles
 	bne delay
 #if (*/256) - (delay/256)
 #error "page boundary crossed, timing affected"
