@@ -2,6 +2,7 @@
 # This file defines the menu structure.
 # A menu is delimited by parenthesis ()
 # Menu entries may point to other entries, in the same menu or a different one.
+# This file is in the public domain.
 (
 *root.games.cart
 "Game Cartridges"/games.cart
