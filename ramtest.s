@@ -1,5 +1,5 @@
 ;;; @file ramtest.s
-;;; RAM test for the Vic Flash Plugin
+;;; RAM test for the UltiMem
 ;;; @author Marko Mäkelä (marko.makela@iki.fi)
 
 ;;; This file can be compiled with xa
@@ -7,7 +7,7 @@
 ;;; or xa (xa65) v2.3.5
 ;;; Written by Andre Fachat, Jolse Maginnis, David Weinehall and Cameron Kaiser
 
-;;; Copyright © 2010 Marko Mäkelä (marko.makela@iki.fi)
+;;; Copyright © 2010,2016 Marko Mäkelä (marko.makela@iki.fi)
 ;;;
 ;;;     This program is free software; you can redistribute it and/or modify
 ;;;     it under the terms of the GNU General Public License as published by
@@ -26,7 +26,7 @@
 	.word $1001
 	*=$1001
 prg	.word nextln
-	.word 2010
+	.word 2016
 	.byte $9e		; SYS
 	.byte $30 + (start / 1000)
 	.byte $30 + ((start - (start / 1000 * 1000)) / 100)
@@ -35,20 +35,28 @@ prg	.word nextln
 	.byte 0
 nextln	.word 0
 
-cfgreg	= $9801	; configuration register (default value $40)
-	;; b7 == 1 => I/O2 disabled until RESET
-	;; b6 == 1 => BLK5 write protect (default)
-	;; b5 == 1 => RAM at BLK5 (instead of ROM)
-	;; b4 => 0=3k (RAM1-3), 1=8k (BLK1)
-	;; b3 == 1 => master RAM enable (BLK2,BLK3 is always enabled)
-	;; b0 => A21
-cfg3k	= $28			; select 3k RAM
-cfg8k	= $38			; select 8k+ RAM
-cfgdef	= $40			; default configuration
+ultimem	= $9ff0			; UltiMem registers
+ultimem_cfg = ultimem		; UltiMem configuration register
+ultimem_cfg_dis = $80		; disable the UltiMem registers
+ultimem_cfg_reset = $40		; assert RESET for one clock cycle
+ultimem_cfg_led = 1		; UltiMem LED
+ultimem_cfg_noled = 0		; UltiMem LED off
+ultimem_ioram = ultimem + 1	; 00|I/O3|I/O2|RAM123 config
+ultimem_blk = ultimem + 2	; BLK5|BLK3|BLK2|BLK1 config
+ultimem_id = ultimem + 3	; ID register (read-only)
+ultimem_id_8m = $11		; 8MiB flash + 1MiB RAM
+ultimem_id_512k = $12		; 512KiB flash + 512KiB RAM
+ultimem_ram = ultimem + 4	; RAM123 address register (lo/hi)
+ultimem_io = ultimem + 6	; I/O2 and I/O3 address register (lo/hi)
+ultimem_blk1 = ultimem + 8	; BLK1 address register (lo/hi)
+ultimem_blk2 = ultimem + 10	; BLK2 address register (lo/hi)
+ultimem_blk3 = ultimem + 12	; BLK3 address register (lo/hi)
+ultimem_blk5 = ultimem + 14	; BLK5 address register (lo/hi)
 
 strout	= $cb1e			; output a NUL-terminated string
 chrout	= $ffd2			; output a character
 #define printmsg(x) lda#<x:ldy#>x:jsr strout
+#define printmsg_rts(x) lda#<x:ldy#>x:jmp strout
 
 crsrchr	= $d1			; cursor position in screen memory
 crsr_x	= $d3			; current cursor column
@@ -89,19 +97,56 @@ entry				; shift the quotient:\
 done	.)
 
 ram123	= $0400			; 3k RAM
-blk1	= $2000			; 8k RAM
-blk23	= $4000			; 16k RAM, always enabled
-blk5	= $a000			; 8k RAM or ROM
+blk1	= $2000			; 8k+8k+8k RAM
+blk5	= $a000			; 8k RAM
 
 cnt	= $ff			; loop counter
 rng	= $fb			; random number generator
 dst	= $fd
 
 start	sei
-	lda cfgreg
-	sta defcfg
-	lda #cfg8k
-	sta cfgreg
+	lda $9f55		; Re-enable the UltiMem registers
+	lda $9faa		; if they were disabled previously.
+	lda $9f01
+	.(
+	ldx #unit_id_end-unit_id-1
+	lda ultimem_id
+id	cmp unit_id,x
+	beq id_ok
+	dex
+	bpl id
+	cli
+	printmsg_rts(ultimem_not_detected)
+id_ok	lda unit_ramsize,x
+	sta ramsize
+	lda #ultimem_cfg_led
+	sta ultimem_cfg
+	lda #0
+	ldx #12
+banks	sta ultimem_ram-1,x	; map address 0 to every address window
+	dex
+	bpl banks
+	stx ultimem_ioram	; RAM at I/O3, I/O2, RAM123
+	stx ultimem_blk		; RAM at BLK5, BLK3, BLK2, BLK1
+	.)
+	printmsg(initializing)
+	.(
+	lda ramsize
+	sta cnt
+	;; initialize 32k RAM banks
+init32k	lda cnt
+	sta eor1
+	sta eor2
+	asl
+	asl
+	tax
+	stx ultimem_blk1
+	inx
+	stx ultimem_blk2
+	inx
+	stx ultimem_blk3
+	inx
+	stx ultimem_blk5
 	;; copy a 127-byte array to the memory (32768 = 258 * 127 + 2)
 	lda #>blk1
 	ldy #0
@@ -111,6 +156,8 @@ start	sei
 	sta rng+1
 copy1	ldx #1
 copy	lda pattern-1,x
+eor1 = *+1
+	eor #0
 	sta (dst),y
 	iny
 	bne dstok
@@ -126,47 +173,69 @@ dstok2	inx
 	bpl copy2
 	ldx #1
 copy2	lda pattern-1,x
+eor2 = *+1
+	eor #0
 	sta (dst),y
 	iny
 	bne dstok2
 	inc dst+1
 	bit dst+1
 	bvc dstok2		; until $c000 reached
+	lda cnt
+	jsr hex2
+	lda #$9d
+	jsr chrout
+	jsr chrout
+	dec cnt
+	bpl init32k
+	.)
+	printmsg(testing)
+	ldy #0
+	.(
+	sty ultimem_blk1	; BLK1 at 0
+	sty ultimem_blk2	; BLK2 at 0
+	sty ultimem_blk3	; BLK3 at 0
+	sty ultimem_blk5	; BLK5 at 0
 
-	ldy #0			; compare RAM1-3 to BLK1
-	lda #4
+	lda #4			; compare RAM123 to BLK1
 	sta cmphi1
 	lda #$24
 	sta cmphi2
-	ldx #cfg8k
-cmploop	lda #cfg3k
-	sta cfgreg
+cmploop
 cmphi1	= *+2
 	lda $400,y
-	stx cfgreg
 cmphi2	= *+2
 	cmp $2400,y
 	bne cmpfail
 	iny
 	bne cmploop
 	inc cmphi1
-	inc cmphi2
+	lda cmphi2
+	sec
+	adc #$20
+	bpl hiok		; below $8000
+	cmp #$a0
+	eor #$20
+	bcc hiok		; $a000..$bfff = BLK5
+	eor #>(blk1^blk5)	; wrap back to BLK1
+hiok	sta cmphi2
 	lda cmphi1
 	and #$f
 	bne cmploop
-	beq ram123_ok
+	iny
+	sty ultimem_blk2	; BLK2 at $2000
+	iny
+	sty ultimem_blk3	; BLK3 at $4000
+	iny
+	sty ultimem_blk5	; BLK5 at $6000
+	bne ram123_ok
 cmpfail	tya
 	pha
-	lda cmphi1
-	lsr
-	lsr
-	clc
-	adc #$30
-	sta ram123_fail1
 	printmsg(ram123_fail)
-	lda cmphi1
+	lda cmphi2
 	jsr hex2
 	pla
+	.)
 hex2_exit
 	jsr hex2
 	lda #$0d
@@ -182,9 +251,20 @@ ram123_ok
 	;; verify BLK1, BLK2, BLK3, BLK5 at random addresses
 	ldx #0
 	stx cnt			; 256*256 rounds
-	lda #$20		; reset the progress indicator
-	jsr $ffd2
-	dec crsr_x
+	txa
+	and ramsize
+	sta eor3
+	asl
+	asl
+	tax
+	stx ultimem_blk1
+	inx
+	stx ultimem_blk2
+	inx
+	stx ultimem_blk3
+	inx
+	stx ultimem_blk5
+	ldx #0
 
 blk_l	rng16(rng)
 	lda rng+1		; load 15 bits to the address
@@ -206,6 +286,8 @@ blk_l	rng16(rng)
 addr_ok	sta dst+1
 	lda pattern,y
 	ldy #0
+eor3 = *+1
+	eor #0
 	eor (dst),y
 	bne ram_fail
 	dex
@@ -219,10 +301,10 @@ addr_ok	sta dst+1
 	dec cnt
 	bne blk_l
 	printmsg(ram_ok)
-exit
-defcfg	= *+1
-	lda #cfgdef
-	sta cfgreg
+exit	lda #0
+	sta ultimem_cfg
+	sta ultimem_ioram
+	sta ultimem_blk
 	cli
 	rts
 
@@ -254,13 +336,25 @@ pattern	.byte $01,$02,$03,$04,$05,$06,$07,$08,$09,$0a,$0b,$0c,$0d,$0e,$0f,$10
 	.byte $c0,$ff,$ee,$de,$ad,$be,$ef,$c0,$de,$b1,$de,$37,$73,$f0,$0f,$09
 	.byte $b1,$40,$23,$a2,$85,$74,$97,$66,$a9,$38,$db,$4c,$cd,$35,$df,$2e
 	.byte $ef,$df,$cf,$bf,$af,$9f,$8f,$7f,$6f,$5f,$4f,$3f,$2f,$1f,$0f
+ultimem_not_detected
+	.byte "ULTIMEM NOT DETECTED", 0
+initializing
+	.byte "INITIALIZING RAM...", 0
+testing	.byte "OK", $0d, "TESTING... ", $9d, 0
 ram123_fail
-ram123_fail1 = *+3
-	.byte "RAM1<>BLK1 AT ", 0
+	.byte $0d, "RAM<>BLK AT ", 0
 blk_fail
-	.byte "BLK MISMATCH AT ", 0
+	.byte $0d, "BLK MISMATCH AT ", 0
 ram_ok
-	.byte "MEMORY OK", 13, 0
+	.byte $0d, "MEMORY OK", 0
+
+	;; UltiMem unit type identifier
+unit_id	.byte ultimem_id_512k, ultimem_id_8m
+unit_id_end
+	;; UltiMem RAM size (in multiples of 32k), minus 1
+unit_ramsize
+	.byte 15, 31
 ;; progress bar
 bar
 	.byte $20,$65,$74,$75,$61,$f6,$ea,$e7,$a0,$e5,$f4,$f5,$76,$6a,$67,$20
+ramsize
