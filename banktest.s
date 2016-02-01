@@ -1,5 +1,5 @@
 ;;; @file banktest.s
-;;; Banking register test for the Vic Flash Plugin
+;;; Banking register test for the Vic UltiMem
 ;;; @author Marko Mäkelä (marko.makela@iki.fi)
 
 ;;; This file can be compiled with xa
@@ -7,26 +7,26 @@
 ;;; or xa (xa65) v2.3.5
 ;;; Written by Andre Fachat, Jolse Maginnis, David Weinehall and Cameron Kaiser
 
-;;; Copyright © 2010,2011 Marko Mäkelä (marko.makela@iki.fi)
+;;; Copyright © 2016 Marko Mäkelä (marko.makela@iki.fi)
 ;;;
-;;;     This program is free software; you can redistribute it and/or modify
-;;;     it under the terms of the GNU General Public License as published by
-;;;     the Free Software Foundation; either version 2 of the License, or
-;;;     (at your option) any later version.
+;;;	This program is free software; you can redistribute it and/or modify
+;;;	it under the terms of the GNU General Public License as published by
+;;;	the Free Software Foundation; either version 2 of the License, or
+;;;	(at your option) any later version.
 ;;;
-;;;     This program is distributed in the hope that it will be useful,
-;;;     but WITHOUT ANY WARRANTY; without even the implied warranty of
-;;;     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-;;;     GNU General Public License for more details.
+;;;	This program is distributed in the hope that it will be useful,
+;;;	but WITHOUT ANY WARRANTY; without even the implied warranty of
+;;;	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;;;	GNU General Public License for more details.
 ;;;
-;;;     You should have received a copy of the GNU General Public License
-;;;     along with this program; if not, write to the Free Software
-;;;     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+;;;	You should have received a copy of the GNU General Public License along
+;;;	with this program; if not, write to the Free Software Foundation, Inc.,
+;;;	51 Franklin Street, Suite 500, Boston, MA 02110-1335 USA.
 
 	.word $1001
 	*=$1001
 prg	.word nextln
-	.word 2011
+	.word 2016
 	.byte $9e		; SYS
 	.byte $30 + (start / 1000)
 	.byte $30 + ((start - (start / 1000 * 1000)) / 100)
@@ -35,211 +35,121 @@ prg	.word nextln
 	.byte 0
 nextln	.word 0
 
-bankreg	= $9800	; ROM bank switching register (A20..A13, default value $00)
-cfgreg	= $9801	; configuration register (default value $40)
-	;; b7 == 1 => I/O2 disabled until RESET
-	;; b6 == 1 => BLK5 write protect (default)
-	;; b5 == 1 => RAM at BLK5 (instead of ROM)
-	;; b4 => 0=3k (RAM1-3), 1=8k (BLK1)
-	;; b3 == 1 => master RAM enable (BLK2,BLK3 is always enabled)
-	;; b0 => A21
-cfg3k	= $28			; select 3k RAM
-cfg8k	= $38			; select 8k+ RAM
-bankdef	= $00			; default Flash ROM bank
-cfgdef	= $40			; default configuration
+ultimem	= $9ff0			; UltiMem registers
+ultimem_cfg = ultimem		; UltiMem configuration register
+ultimem_cfg_dis = $80		; disable the UltiMem registers
+ultimem_cfg_reset = $40		; assert RESET for one clock cycle
+ultimem_cfg_led = 1		; UltiMem LED
+ultimem_cfg_noled = 0		; UltiMem LED off
+ultimem_ioram = ultimem + 1	; 00|I/O3|I/O2|RAM123 config
+ultimem_blk = ultimem + 2	; BLK5|BLK3|BLK2|BLK1 config
+ultimem_id = ultimem + 3	; ID register (read-only)
+ultimem_id_8m = $11		; 8MiB flash + 1MiB RAM
+ultimem_id_512k = $12		; 512KiB flash + 512KiB RAM
+ultimem_ram = ultimem + 4	; RAM123 address register (lo/hi)
+ultimem_io = ultimem + 6	; I/O2 and I/O3 address register (lo/hi)
+ultimem_blk1 = ultimem + 8	; BLK1 address register (lo/hi)
+ultimem_blk2 = ultimem + 10	; BLK2 address register (lo/hi)
+ultimem_blk3 = ultimem + 12	; BLK3 address register (lo/hi)
+ultimem_blk5 = ultimem + 14	; BLK5 address register (lo/hi)
 
 strout	= $cb1e			; output a NUL-terminated string
 chrout	= $ffd2			; output a character
 #define printmsg(x) lda#<x:ldy#>x:jsr strout
+#define printmsg_rts(x) lda#<x:ldy#>x:jmp strout
 
 crsrchr	= $d1			; cursor position in screen memory
 crsr_x	= $d3			; current cursor column
 crsrcol	= $f3			; cursor position in color memory
 txtcolor= 646			; current text color
 
-	;; 16-bit division
-	;; .A = NUM % DIV
-	;; .Y = 0
-	;; NUM /= DIV
-#define div16(NUM,DIV) ldy #17	; n_bits+1:\
-	lda #0			; remainder:.(:\
-	beq entry		; entry point (branch always):\
-loop	rol:\
-	cmp #127:\
-	bcc entry		; remainder > divisor?:\
-	sbc #127		; yes, subtract the divisor:\
-entry				; shift the quotient:\
-	rol NUM:\
-	rol NUM+1:\
-	dey:\
-	bne loop:.)
+ramsize	= $fb			; RAM size in 8KiB blocks
+cnt	= $fc			; counter
 
-	;; Generate a 16-bit random number using a binary Galois LFSR
-	;; with the primitive polynomial
-	;; x^16 + x^14 + x^13 + x^11 + 1
-	;; (taps corresponding to $b400)
-	;; from http://en.wikipedia.org/wiki/Linear_feedback_shift_register
-	;; RNG = new random value (never 0)
-	;; .A = trashed
-#define rng16(RNG) .(:\
-	lsr RNG+1:\
-	ror RNG:\
-	bcc done:\
-	lda RNG+1:\
-	eor #$b4:\
-	sta RNG+1:\
-done	.)
-
-ram123	= $0400			; 3k RAM
-blk1	= $2000			; 8k RAM
-blk23	= $4000			; 16k RAM, always enabled
-blk5	= $a000			; 8k RAM or ROM
-
-cnt	= $ff			; loop counter
-rng	= $fb			; random number generator
-dst	= $fd
+blk1	= $3fff			; test address in BLK1
+blk2	= $5fff			; test address in BLK2
+blk3	= $7fff			; test address in BLK3
+blk5	= $bfff			; test address in BLK5
 
 start	sei
-	lda bankreg
-	sta defbank
-	lda cfgreg
-	sta defcfg
-	lda #cfg8k
-	sta cfgreg
-	;; copy a 127-byte array to the memory (32768 = 258 * 127 + 2)
-	lda #>blk23
-	ldy #0
-	sty dst
-	sta dst+1
-	sta rng			; nonzero initial value for the pseudo rng
-	sta rng+1
-copy1	ldx #1
-copy	lda pattern-1,x
-	sta (dst),y
-	iny
-	bne dstok
-	inc dst+1
-	bpl dstok
-	bmi last8k
-dstok	inx
-	bpl copy
-	bmi copy1
-last8k	lda #>blk5
-	sta dst+1
-dstok2	inx
-	bpl copy2
-	ldx #1
-copy2	lda pattern-1,x
-	sta (dst),y
-	iny
-	bne dstok2
-	inc dst+1
-	bit dst+1
-	bvc dstok2		; until $c000 reached
-
-	ldy #0			; compare RAM1-3 to BLK1
-	lda #4
-	sta cmphi1
-	lda #$24
-	sta cmphi2
-	ldx #cfg8k
-cmploop	lda #cfg3k
-	sta cfgreg
-cmphi1	= *+2
-	lda $400,y
-	stx cfgreg
-cmphi2	= *+2
-	cmp $2400,y
-	bne cmpfail
-	iny
-	bne cmploop
-	inc cmphi1
-	inc cmphi2
-	lda cmphi1
-	and #$f
-	bne cmploop
-	beq ram123_ok
-cmpfail	tya
-	pha
-	lda cmphi1
-	lsr
-	lsr
-	clc
-	adc #$30
-	sta ram123_fail1
-	printmsg(ram123_fail)
-	lda cmphi1
-	jsr hex2
-	pla
-hex2_exit
-	jsr hex2
-	lda #$0d
-	jsr chrout
-	jmp exit
-ram_fail
-	printmsg(blk_fail)
-	lda dst+1
-	jsr hex2
-	lda dst
-	jmp hex2_exit
-ram123_ok
-	;; switch off RAM1..3; check that it does not compare to BLK1
-	;; switch off BLK1, BLK5, ditto
-	;; copy BLK5 flash bank 0 to RAM, compare to other flash banks (complain on match)
-	
-	;; verify BLK1, BLK2, BLK3, BLK5 at random addresses
-	ldx #0
-	stx cnt			; 256*256 rounds
-	lda #$20		; reset the progress indicator
-	jsr $ffd2
-	dec crsr_x
-
-blk_l	rng16(rng)
-	lda rng+1		; load 15 bits to the address
-	and #$7f
-	sta dst+1
-	pha
-	lda rng
-	sta dst
-	pha
-	div16(dst,127)
-	tay			; address % 127
-	pla
-	sta dst
-	pla
-	clc
-	adc #>blk1
-	bpl addr_ok
-	eor #>(blk5-$8000)
-addr_ok	sta dst+1
-	lda pattern,y
-	ldy #0
-	eor (dst),y
-	bne ram_fail
+	lda $9f55		; Re-enable the UltiMem registers
+	lda $9faa		; if they were disabled previously.
+	lda $9f01
+	.(
+	ldx #unit_id_end-unit_id-1
+	lda ultimem_id
+id	cmp unit_id,x
+	beq id_ok
 	dex
-	bne blk_l
-	lda cnt			; update the on-screen progress display
-	and #15
-	tay
-	lda bar,y
-	ldy crsr_x
-	sta (crsrchr),y
-	dec cnt
-	bne blk_l
-	printmsg(ram_ok)
-exit
-defbank	= *+1
-	lda #bankdef
-	sta bankreg
-defcfg	= *+1
-	lda #cfgdef
-	sta cfgreg
+	bpl id
 	cli
-	rts
-
+	printmsg_rts(ultimem_not_detected)
+id_ok	lda unit_ramsize,x
+	sta ramsize
+	lda #ultimem_cfg_led
+	sta ultimem_cfg
+	lda #0
+	ldx #12
+banks	sta ultimem_ram-1,x	; map address 0 to every address window
+	dex
+	bpl banks
+	sta cnt
+	stx ultimem_ioram	; RAM at I/O3, I/O2, RAM123
+	stx ultimem_blk		; RAM at BLK5, BLK3, BLK2, BLK1
+	.)
+	.(
+	ldx ramsize
+init	stx ultimem_blk1
+	stx blk1
+	dex
+	bpl init
+	.)
+	printmsg(testing)
+	.(
+cmploop	lda cnt
+	jsr hex2
+	lda #$9d
+	jsr chrout
+	jsr chrout
+	ldx ramsize
+compare	stx ultimem_blk1
+	stx ultimem_blk2
+	stx ultimem_blk3
+	stx ultimem_blk5
+	cpx blk1
+	bne cmp1_fail
+	cpx blk2
+	bne cmp2_fail
+	cpx blk3
+	bne cmp3_fail
+	cpx blk5
+	bne cmp5_fail
+	dex
+	bpl compare
+	inc cnt
+	bne cmploop
+	.)
+	cli
+	printmsg_rts(banking_ok)
+cmp1_fail
+	lda #$31
+	.byte $2c
+cmp2_fail
+	lda #$32
+	.byte $2c
+cmp3_fail
+	lda #$33
+	.byte $2c
+cmp5_fail
+	lda #$35
+	sta blk_number
+	txa
+	pha
+	printmsg(banking_fail)
+	pla
+	cli
 	;; print two hexadecimal digits in .A
-hex2
-	tax
+hex2	tax
 	lsr
 	lsr
 	lsr
@@ -247,31 +157,25 @@ hex2
 	jsr hex1
 	txa
 	;; print one hexadecimal digit in .A
-hex1
-	and #$f
+hex1	and #$f
 	ora #$30
 	cmp #$3a
 	bcc doprint
 	adc #$41-$3a-1
-doprint
-	jmp chrout
+doprint	jmp chrout
 
-;; 127 bytes of test data
-pattern	.byte $01,$02,$03,$04,$05,$06,$07,$08,$09,$0a,$0b,$0c,$0d,$0e,$0f,$10
-	.byte $aa,$55,$cc,$33,$11,$22,$44,$88,$33,$66,$cc,$99,$00,$ff,$c3,$3c
-	.byte $03,$1c,$2a,$35,$40,$5f,$61,$7e,$82,$9d,$a3,$bc,$c4,$db,$e5,$fa
-	.byte $10,$20,$30,$40,$50,$60,$70,$80,$90,$a0,$b0,$c0,$d0,$e0,$f0,$01
-	.byte $30,$c1,$a2,$53,$04,$f5,$16,$e7,$28,$d9,$3a,$cb,$4c,$bd,$5e,$af
-	.byte $c0,$ff,$ee,$de,$ad,$be,$ef,$c0,$de,$b1,$de,$37,$73,$f0,$0f,$09
-	.byte $b1,$40,$23,$a2,$85,$74,$97,$66,$a9,$38,$db,$4c,$cd,$35,$df,$2e
-	.byte $ef,$df,$cf,$bf,$af,$9f,$8f,$7f,$6f,$5f,$4f,$3f,$2f,$1f,$0f
-ram123_fail
-ram123_fail1 = *+3
-	.byte "RAM1<>BLK1 AT ", 0
-blk_fail
-	.byte "BLK MISMATCH AT ", 0
-ram_ok
-	.byte "MEMORY OK", 13, 0
-;; progress bar
-bar
-	.byte $20,$65,$74,$75,$61,$f6,$ea,$e7,$a0,$e5,$f4,$f5,$76,$6a,$67,$20
+ultimem_not_detected
+	.byte "ULTIMEM NOT DETECTED", 0
+testing	.byte "TESTING...", 0
+banking_fail
+blk_number = banking_fail+4
+	.byte $0d, "BLK1 MISMATCH AT ", 0
+banking_ok
+	.byte "OK", 0
+
+	;; UltiMem unit type identifier
+unit_id	.byte ultimem_id_512k, ultimem_id_8m
+unit_id_end
+	;; UltiMem RAM size (in multiples of 8k), minus 1
+unit_ramsize
+	.byte 63, 127

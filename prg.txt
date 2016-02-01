@@ -10,6 +10,6 @@
 *test
 "_"/root.test
 "UltiMem RAM Test"	ramtest.prg
-#"Flash Bank Test"	banktest.prg
-#"Flash Programmer"	flash4.prg
+"UltiMem BankTest"	banktest.prg
+"Flash Programmer"	flash4file.prg
 )
