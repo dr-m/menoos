@@ -30,6 +30,9 @@ cBgS		= $6e	; background for selected entry
 cFg		= 1	; foreground colour
 cFgD		= 7	; foreground colour for subdirectory entry
 
+icasbuf	= $b2			; pointer to the cassette buffer
+casbuf	= $33c			; start of the cassette buffer
+
 mout	= $d1			; pointer for writing menu characters
 cout	= $c3			; pointer for colourising menu entries
 mbits	= $f7			; bit store for menu characters
@@ -854,6 +857,10 @@ basic	bmi nolaunch		; type flags 11 are not allowed
 	sta bend+1
 
 	sei
+	lda #<casbuf		; initialize the tape buffer location
+	sta icasbuf		; like the KERNAL RAM test at $fd8d does
+	lda #>casbuf
+	sta icasbuf+1
 	.(
 	ldx #copy_end-copy	; copy the copying routine to RAM
 loop	lda copy_-1,x
