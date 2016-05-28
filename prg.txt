@@ -2,7 +2,7 @@
 # This file defines a sample menu structure for testing the Vic Flash Plugin.
 # See filelist.txt for a more comprehensive menu structure.
 (
-"RETURN to BASIC"	readme.prg
+"\xa4\xaf\xb9\xa8\xbbRETURN\xac\xa8\xb9\xaf\xa4"	ultimem.prg
 *root.test
 "Test Programs"/test
 )
