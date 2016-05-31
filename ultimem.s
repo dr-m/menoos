@@ -70,6 +70,8 @@ ram_cur	= $9f01			; currently selected RAM configuration
 ram_blk	= $9f02			; enabled RAM banks (25 slots)
 RAM123_EN	= 8		; ram_blk[] flag to enable RAM1 to RAM3
 BLK5_EN		= 16		; ram_blk[] flag to enable BLK5
+ram_crc	= ram_blk+25		; CRC-8 checksum
+crc8	= $e7			; X^8 + X^7 + X^6 + X^5 + X^2 + X + 1
 
 strout	= $cb1e			; output a NUL-terminated string
 chrout	= $ffd2			; output a character
@@ -106,11 +108,14 @@ id_ok	lda #ultimem_cfg_led
 	sty ultimem_blk		; no memory at BLK5, BLK3, BLK2, BLK1
 	cpx ram_id
 	bne ram_init
-	txa
 	sec
 	sbc #"A"
 	cmp ram_cur
-	bcs ram_ok
+	bcc ram_init
+	jsr crc
+	cmp ram_crc
+	beq ram_ok
+	ldx ram_id
 ram_init
 	stx ram_id
 	tya
@@ -119,6 +124,8 @@ loop	sta ram_id,x
 	dex
 	bne loop
 	.)
+	jsr crc
+	sta ram_crc
 ram_ok
 	.)
 	cli
@@ -140,6 +147,8 @@ not_f3	cmp #KEY_F5		; f5 => memory configuration
 	beq ramcfg
 	cmp #KEY_F7		; f7 => exit
 	bne loop
+	jsr crc
+	sta ram_crc
 	lda ultimem_ioram
 	and #$03
 	sta ultimem_ioram	; no memory at I/O3, I/O2
@@ -267,6 +276,24 @@ spaces	jsr chrout
 	jsr chrout
 	dey
 	bne empty
+	rts
+
+	;; compute a CRC-8 checksum of ram_id,ram_cur,ram_blk
+	;; A=CRC-8, Y=0, X=trashed
+crc	lda #0
+	tax
+	.(
+bytes	eor ram_id,x
+	ldy #8
+bits	asl
+	bcc noadd
+	eor #crc8
+noadd	dey
+	bne bits
+	inx
+	cpx #ram_crc-ram_id
+	bcc bytes
+	.)
 	rts
 
 CLR	= $93
