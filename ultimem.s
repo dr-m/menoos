@@ -119,13 +119,10 @@ id_ok	lda #ultimem_cfg_led
 ram_init
 	stx ram_id
 	tya
-	.(
-loop	sta ram_id,x
-	dex
-	bne loop
-	.)
-	jsr crc
-	sta ram_crc
+	ldx #ram_crc-ram_id
+clr	dex
+	sta ram_id,x
+	bne clr
 ram_ok
 	.)
 	cli
