@@ -35,8 +35,8 @@ casbuf	= $33c			; start of the cassette buffer
 
 mout	= $d1			; pointer for writing menu characters
 cout	= $c3			; pointer for colourising menu entries
-mbits	= $f7			; bit store for menu characters
-tmp	= mbits			; temporary location used by getbyt1
+mbits	= $0a			; bit store for menu characters
+tmp	= $f7			; temporary location used by getbyt1
 typefl	= $f9			; directory entry type
 tmpos	= typefl		; temporary position, 24 bits
 menupos	= $fc			; menu position, 24 bits
