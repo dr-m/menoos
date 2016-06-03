@@ -197,7 +197,7 @@ eor2 = *+1
 	sty ultimem_blk3	; BLK3 at 0
 	sty ultimem_blk5	; BLK5 at 0
 
-	lda #4			; compare RAM123 to BLK1
+	lda #4			; compare RAM123 to BLK1235
 	sta cmphi1
 	lda #$24
 	sta cmphi2
@@ -241,19 +241,39 @@ hex2_exit
 	lda #$0d
 	jsr chrout
 	jmp exit
-ram_fail
-	printmsg(blk_fail)
-	lda eor3
-	jsr hex2
-	lda #$2c
-	jsr chrout
-	lda dst+1
-	jsr hex2
-	lda dst
-	jmp hex2_exit
+
 ram123_ok
+	.(
+	lda #$9f		; compare IO2 and IO3 to BLK1
+	sta cmphi1
+	lda #$3f
+	sta cmphi2
+	ldy #$ef
+	ldx #8
+cmploop
+cmphi1	= *+2
+	lda $9f00,y
+cmphi2	= *+2
+	cmp $3f00,y
+	bne cmpfail
+	dey
+	bne cmploop
+	dec cmphi1
+	dec cmphi2
+	dex
+	bne cmploop
+	beq blkcmp
+cmpfail	tya
+	pha
+	printmsg(io_fail)
+	lda cmphi2
+	jsr hex2
+	pla
+	.)
+	jmp hex2_exit
+;;; ...
 	;; verify BLK1, BLK2, BLK3, BLK5 at random addresses
-	ldx #0
+blkcmp	ldx #0
 	stx cnt			; 256*256 rounds
 	txa
 	and ramsize
@@ -311,6 +331,16 @@ exit	lda #0
 	sta ultimem_blk
 	cli
 	rts
+ram_fail
+	printmsg(blk_fail)
+	lda eor3
+	jsr hex2
+	lda #$2c
+	jsr chrout
+	lda dst+1
+	jsr hex2
+	lda dst
+	jmp hex2_exit
 
 	;; print two hexadecimal digits in .A
 hex2
@@ -347,6 +377,8 @@ initializing
 testing	.byte "OK", $0d, "TESTING... ", $9d, 0
 ram123_fail
 	.byte $0d, "RAM<>BLK AT ", 0
+io_fail
+	.byte $0d, "IO<>BLK AT ", 0
 blk_fail
 	.byte $0d, "BLK MISMATCH: ", 0
 ram_ok
