@@ -27,7 +27,7 @@ with this program; if not, write to the Free Software Foundation, Inc.,
 #include<ctype.h>
 #include"readline.h"
 
-typedef uint_fast32_t addr_t;
+typedef uint_fast32_t fladdr_t;
 typedef uint_fast16_t word_t;
 typedef uint_fast8_t byte_t;
 typedef uint8_t octet_t;
@@ -69,7 +69,7 @@ struct menu
   unsigned lineno;
   /** If next==NULL, start offset, or ADDR_UNKNOWN if the menu is unresolved.
   If next != NULL, a menu referring to the entry. */
-  addr_t addr;
+  fladdr_t addr;
 };
 /** Menu definition or reference */
 struct menuref
@@ -101,9 +101,9 @@ static octet_t* image;
 #define bitmap_size 256
 
 /** first and last available byte on cartridge */
-static addr_t firstAddr;
+static fladdr_t firstAddr;
 /** address of previous menu entry */
-static addr_t menuPrev;
+static fladdr_t menuPrev;
 
 /** start and end address of the program */
 static uint_fast16_t prgStart, prgEnd;
@@ -120,7 +120,7 @@ static enum memflags prgMemFlags;
  * @return start address
  * @retval 0 on failure
  */
-static addr_t
+static fladdr_t
 allocate8K (void)
 {
   unsigned i, j;
@@ -145,7 +145,7 @@ allocate8K (void)
  * @return 0 on success, nonzero on failure
  */
 static int
-allocate (addr_t addr, size_t size)
+allocate (fladdr_t addr, size_t size)
 {
   unsigned i0 = addr >> 16, j0 = 7 & (addr >> 13);
   unsigned i1 = (addr + size - 1) >> 16, j1 = 7 & ((addr + size - 1) >> 13);
@@ -194,7 +194,7 @@ allocate (addr_t addr, size_t size)
  * @param addr	the address
  */
 static void
-encodeAddr (octet_t* buf, addr_t addr)
+encodeAddr (octet_t* buf, fladdr_t addr)
 {
   assert (addr < (1 << 24));
 
@@ -208,7 +208,7 @@ encodeAddr (octet_t* buf, addr_t addr)
  * @param addr	the address to be written
  */
 static void
-updateOffset (addr_t dest, addr_t addr)
+updateOffset (fladdr_t dest, fladdr_t addr)
 {
   encodeAddr (image + dest, addr);
 }
@@ -219,11 +219,11 @@ updateOffset (addr_t dest, addr_t addr)
  * @param lineno	input line number for diagnostics
  * @return	offset of the reference, ADDR_UNKNOWN on failure
  */
-static addr_t
-writeSubmenu (struct menuent* ent, addr_t addr, unsigned lineno)
+static fladdr_t
+writeSubmenu (struct menuent* ent, fladdr_t addr, unsigned lineno)
 {
   const size_t size = 3 + sizeof *ent;
-  addr_t nextAddr = firstAddr + size;
+  fladdr_t nextAddr = firstAddr + size;
   octet_t* e = image + firstAddr;
 
   if (allocate (firstAddr, size)) {
@@ -263,7 +263,7 @@ copyImage (const uint8_t* data, unsigned size, uint_fast16_t start,
 	   uint8_t* addr, unsigned lineno)
 {
   uint8_t page[8192];
-  addr_t dest;
+  fladdr_t dest;
 
   if (size <= 0x200 || size > sizeof page) {
   size:
