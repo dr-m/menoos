@@ -99,6 +99,24 @@ static octet_t* image;
 #define bitmap_offset 0x10000
 /** size of the allocation bitmap */
 #define bitmap_size 256
+/** the function key shortcuts: f1,f3,f5,f7,f2,f4,f6,f8 */
+#define fn_offset bitmap_offset + bitmap_size + 3
+/** start of the root menu */
+#define rootmenu_offset fn_offset + 3 * 8
+
+/** Map a function key to a fn_offset[] slot
+@param key function key ('1' to '8')
+@return reference to fn_offset */
+static fladdr_t
+fnaddr(char key)
+{
+  assert (key >= '1');
+  assert (key <= '8');
+  unsigned k = key - '1';
+  k = k >> 1 | (k & 1) << 2;
+  assert (k < 8);
+  return fn_offset + 3 * k;
+}
 
 /** first and last available byte on cartridge */
 static fladdr_t firstAddr;
@@ -717,7 +735,7 @@ processFile (FILE* file)
       else {
 	/* Enter the menu. */
 	submenu->name = strdup (submenu->name);
-	submenu->data = malloc(sizeof *submenu->data);
+	submenu->data = malloc (sizeof *submenu->data);
 	if (!submenu->name || !submenu->data) {
 	  n_ref--;
 	  free (submenu->name);
@@ -728,6 +746,11 @@ processFile (FILE* file)
 	submenu->data->addr = firstAddr;
       }
 
+      goto nextLine;
+    }
+    else if (*l == 'f' && l[1] >= '1' && l[1] <= '8'
+	     && l[2] == '\0') { /* f1 to f8: hotkey */
+      updateOffset (fnaddr(l[1]), firstAddr);
       goto nextLine;
     }
     else if (*l == '"') { /* "name" [3|8] filenames or "name"/menu_ref */
@@ -800,7 +823,7 @@ processFile (FILE* file)
 	  if (n_ref_old != n_ref) {
 	    /* First unresolved menu reference */
 	    submenu->name = strdup (submenu->name);
-	    submenu->data = malloc(sizeof *submenu->data);
+	    submenu->data = malloc (sizeof *submenu->data);
 	    if (!submenu->name || !submenu->data) {
 	    oomref2:
 	      n_ref--;
@@ -987,7 +1010,7 @@ main (int argc, char** argv)
   }
 
   /* Insert the payload. */
-  firstAddr = bitmap_offset + bitmap_size + 3;
+  firstAddr = rootmenu_offset;
   processFile (stdin);
   encodeAddr (&image[bitmap_offset + bitmap_size], firstAddr);
 

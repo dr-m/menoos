@@ -461,7 +461,31 @@ noch	ldy #0			; UltiMem registers enabled, LED off
 	beq boot3k
 	cpx #$28
 	beq boot8k		; shift+8 => reset to 8k expanded, disable
-	jmp getchar
+	cpx #$85		; f1
+	bcc nofn
+	cpx #$8c+1		; f8
+	bcs nofn
+	txa
+	sbc #$85-1		; C=0
+	sta mbits		; multiply A by 3
+	asl
+	adc mbits
+	tax
+	lda #<(fnvec / 8192)
+	sta ultimem_blk3
+	lda #>(fnvec / 8192)
+	sta ultimem_blk3+1
+	lda $6000+fnvec-allocb,x
+	sta tmpos
+	lda $6000+1+fnvec-allocb,x
+	sta tmpos+1
+	lda $6000+2+fnvec-allocb,x
+	sta tmpos+2
+	jsr lcheck
+	bcs nofn		; uninitialized entry
+	lda #$0d
+	jmp launch
+nofn	jmp getchar
 	.)
 
 	;; Boot into BASIC, with ultimem_cfg=Y
@@ -659,7 +683,7 @@ prev2	sta tmpos
 	sta tmpos+1
 	jsr getbyt
 	sta tmpos+2
-	.(
+lcheck	.(
 	eor #$ff
 	bne nonempty
 	lda tmpos+1
@@ -1131,12 +1155,21 @@ allocb	= $10000
 ;;; The memory from the $ffffff entry to the end of the 8-kilobyte block
 ;;; is available.
 freevec	= $10100
-menuvec	= $10103		; Start address of the root menu
+fnvec	= freevec + 3		; Function key map
+menuvec	= fnvec + 3 * 8		; Start address of the root menu
 
 ;;; Singly linked list of free memory, terminated by $ffffff
 ; (meaning that all memory following the $ffffff is free)
 ;freemem
 ;	.byte $ff, $ff, $ff	;all memory free
+;fnmap	.byte $ff, $ff, $ff	;shortcut for f1 (0xffffff=none)
+;	.byte $ff, $ff, $ff	;shortcut for f3 (0xffffff=none)
+;	.byte $ff, $ff, $ff	;shortcut for f5 (0xffffff=none)
+;	.byte $ff, $ff, $ff	;shortcut for f7 (0xffffff=none)
+;	.byte $ff, $ff, $ff	;shortcut for f2 (0xffffff=none)
+;	.byte $ff, $ff, $ff	;shortcut for f4 (0xffffff=none)
+;	.byte $ff, $ff, $ff	;shortcut for f6 (0xffffff=none)
+;	.byte $ff, $ff, $ff	;shortcut for f8 (0xffffff=none)
 ;rootmenu
 	;; 3 bytes => link to previous entry (0xffffff=none)
 ;	.byte $ff, $ff, $ff	; no previous entry
