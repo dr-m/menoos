@@ -23,6 +23,8 @@
 ;;;	with this program; if not, write to the Free Software Foundation, Inc.,
 ;;;	51 Franklin Street, Suite 500, Boston, MA 02110-1335 USA.
 
+#include "ultimem_regs.s"
+
 NAMEBYTES = 16			; 16 bytes per file name
 DIRENTSIZE	= 7+NAMEBYTES	; size of a directory entry in bytes
 cBg		= 8	; background colour
@@ -41,30 +43,6 @@ typefl	= $f9			; directory entry type
 tmpos	= typefl		; temporary position, 24 bits
 menupos	= $fc			; menu position, 24 bits
 pagesiz	= $ff			; page size in bytes is MENULINES / 2
-
-ultimem	= $9ff0			; UltiMem registers
-ultimem_cfg = ultimem		; UltiMem configuration register
-ultimem_cfg_dis = $80		; disable the UltiMem registers
-ultimem_cfg_reset = $40		; assert RESET for one clock cycle
-ultimem_cfg_led = 1		; UltiMem LED
-ultimem_cfg_noled = 0		; UltiMem LED off
-ultimem_ioram = ultimem + 1	; 00|I/O3|I/O2|RAM123 config
-ultimem_blk = ultimem + 2	; BLK5|BLK3|BLK2|BLK1 config
-ultimem_ram = ultimem + 4	; RAM123 address register (lo/hi)
-ultimem_io = ultimem + 6	; I/O2 and I/O3 address register (lo/hi)
-ultimem_blk1 = ultimem + 8	; BLK1 address register (lo/hi)
-ultimem_blk2 = ultimem + 10	; BLK2 address register (lo/hi)
-ultimem_blk3 = ultimem + 12	; BLK3 address register (lo/hi)
-ultimem_blk5 = ultimem + 14	; BLK5 address register (lo/hi)
-
-;;; values for the ultimem_blk register
-ultimem_blk_5_0k = $40		; BLK5 ROM, nothing at BLK1..BLK3
-ultimem_blk_5_24k = $7f		; BLK5 ROM, BLK1..BLK3 RAM
-ultimem_blk_24k = $3f		; nothing at BLK5; RAM at BLK1..BLK3
-ultimem_blk_3_5_0k = $50	; BLK3 ROM, BLK5 ROM; nothing at BLK1, BLK2
-;;; values for the ultimem_ioram register
-ultimem_ioram_0k = 0		; nothing at RAM123, I/O2, I/O3
-ultimem_ioram_3k = 3		; 3k RAM, nothing at I/O2, I/O3
 
 *	= $a000
 	.word reset		; RESET vector

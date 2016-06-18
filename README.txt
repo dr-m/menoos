@@ -8,7 +8,8 @@ hardware is a product of RETRO Innovations
 
 The UltiMem is a similar to the Vic Flash Plugin (4MiB flash and 32KiB
 RAM), of which only some prototypes were built. It comes in two
-variants: 512KiB+512KiB and 8MiB+1MiB.
+variants: VICMIDI with 512KiB+128KiB (with 256KiB or 512KiB RAM options)
+and 8MiB+1MiB.
 
 You can try the UltiMem in VICE, starting with r30371, as follows.
 

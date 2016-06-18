@@ -23,25 +23,9 @@
 ;;;	with this program; if not, write to the Free Software Foundation, Inc.,
 ;;;	51 Franklin Street, Suite 500, Boston, MA 02110-1335 USA.
 
-flash	= $6000			; base address of the flash ROM (BLK3)
-ultimem	= $9ff0			; Vic UltiMem control registers
-ultimem_cfg = ultimem		; UltiMem configuration register
-ultimem_cfg_dis = $80		; disable the UltiMem registers
-ultimem_cfg_reset = $40		; assert RESET for one clock cycle
-ultimem_cfg_led = 1		; UltiMem LED
-ultimem_cfg_noled = 0		; UltiMem LED off
-ultimem_ioram = ultimem + 1	; 00|I/O3|I/O2|RAM123 config
-ultimem_blk = ultimem + 2	; BLK5|BLK3|BLK2|BLK1 config
-ultimem_id = ultimem + 3
-ultimem_ram = ultimem + 4	; RAM123 address register (lo/hi)
-ultimem_io = ultimem + 6	; I/O2 and I/O3 address register (lo/hi)
-ultimem_blk1 = ultimem + 8	; BLK1 address register (lo/hi)
-ultimem_blk2 = ultimem + 10	; BLK2 address register (lo/hi)
-ultimem_blk3 = ultimem + 12	; BLK3 address register (lo/hi)
-ultimem_blk5 = ultimem + 14	; BLK5 address register (lo/hi)
+#include "ultimem_regs.s"
 
-ultimem_id_8m = $11		; 8MiB flash + 1MiB RAM
-ultimem_id_512k = $12		; 512KiB flash + 512KiB RAM
+flash	= $6000			; base address of the flash ROM (BLK3)
 
 f000	= flash			; flash address 0
 toggle	= $40			; the flash toggle bit (DQ6)
