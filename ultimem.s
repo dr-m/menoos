@@ -50,7 +50,10 @@ ram_id	= $9f00			; RAM configuration ID
 ram_cur	= $9f01			; currently selected RAM configuration
 ram_blk	= $9f02			; enabled RAM banks (25 slots)
 RAM123_EN	= 8		; ram_blk[] flag to enable RAM1 to RAM3
-BLK5_EN		= 16		; ram_blk[] flag to enable BLK5
+BLK5_EN		= $10		; ram_blk[] flag to enable BLK5
+BLK_EN		= $17		; ram_blk[] flags to enable BLK[1235]
+IO2_EN		= $20		; ram_blk[] flags to enable I/O2
+IO3_EN		= $40		; ram_blk[] flags to enable I/O3
 ram_crc	= ram_blk+25		; CRC-8 checksum
 crc8	= $e7			; X^8 + X^7 + X^6 + X^5 + X^2 + X + 1
 
@@ -127,15 +130,17 @@ not_f3	cmp #KEY_F5		; f5 => memory configuration
 	bne loop
 	jsr crc
 	sta ram_crc
-	lda ultimem_ioram
-	and #$03
-	sta ultimem_ioram	; no memory at I/O3, I/O2
+ioram = *+1
+	lda #0
+	sta ultimem_ioram
+	lda ultimem_ram
+ 	sta ultimem_io		; I/O2, I/O3 use the same 8K bank as RAM123
 	lda #ultimem_cfg_dis|ultimem_cfg_noled
 	sta ultimem		; disable the UltiMem
 	rts
 	;; memory configuration
 ramcfg	printmsg(config)
-	ldy #5
+	ldy #3
 	jsr empty
 	;; display the currently selected configuration
 display	ldy ram_cur
@@ -160,7 +165,7 @@ cfg_on	jsr strout
 	pla
 	tax
 	inx
-	cpx #15
+	cpx #17
 	bcc cfgloop
 	.)
 	ldy #17
@@ -170,14 +175,16 @@ cfg_on	jsr strout
 	;; implement the currently selected configuration
 	.(
 	ldy ram_cur
-	ldx #ultimem_ioram_0ki
 	lda ram_blk,y
-	and #RAM123_EN
-	beq setram
-	ldx #ultimem_ioram_3ki		; 3k RAM enabled
-setram	stx ultimem_ioram
+	lsr
+	lsr
+	lsr
+	and #(RAM123_EN|IO2_EN|IO3_EN)/8
+	tax
+	lda ioram_cfg,x
+	sta ioram
 	lda ram_blk,y
-	and #255-RAM123_EN
+	and #BLK_EN
 	cmp #BLK5_EN
 	bcc noadj
 	eor #BLK5_EN|RAM123_EN		; move the bit
@@ -216,7 +223,7 @@ cfgloop	jsr getin
 	beq cfgloop
 	cmp #"1"
 	bcc nocfg
-	cmp #"6"
+	cmp #"8"
 	bcc flip
 	cmp #"A"
 	bcc nocfg
@@ -363,6 +370,8 @@ config	.byte INIT, GREEN, "MEMORY CONFIGURATION", WHITE, CR
 	.byte RVS_ON," 3 ",RVS_OFF," BLK3 RAM ",CR
 	.byte RVS_ON," 4 ",RVS_OFF," 3 KB RAM ",CR
 	.byte RVS_ON," 5 ",RVS_OFF," BLK5 RAM ",CR
+	.byte RVS_ON," 6 ",RVS_OFF," I/O2 RAM ",CR
+	.byte RVS_ON," 7 ",RVS_OFF," I/O3 RAM ",CR
 	.byte RVS_ON,"A",RVS_OFF,"-",RVS_ON,
 config1	.byte "Y",RVS_OFF
 	.byte " MEMORY BANK: ", CR, 0
@@ -383,4 +392,9 @@ unit_id_end
 	;; UltiMem RAM configuration selection
 unit_ramsize
 	.byte "C", "Y"
-pow2	.byte 1,2,4,8,16
+	;; powers of 2
+pow2	.byte 1,2,4,8,16,32,64
+	;; RAM[123], I/O2 and I/O3 configuration table
+ioram_cfg
+	.byte $00, $03, $00, $03, $0c, $0f, $0c, $0f
+	.byte $30, $33, $30, $33, $3c, $3f, $3c, $3f
