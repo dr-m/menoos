@@ -95,8 +95,12 @@ flash512k.prg
 	A stand-alone program that copies the sample image ultimem512k-s.bin
 	to the flash memory. This can be used for testing the hardware.
 	Requires a 24K memory configuration (POKE40946,63:SYS64802).
-readme.s
-	Quick reference for using the menu software.
+ultimem.s
+	Quick reference for using the menu software, and a memory
+	configuration selector. In the menu images ultimem8m-s.bin and
+	ultimem512k-s.bin that are generated based on the file prg.txt,
+	this program is accessible by pressing f1, or when the
+	cursor is positioned on the first menu item, by pressing RETURN.
 menu.s
 	The menu software.
 
@@ -132,6 +136,7 @@ HOME 		first item
 SHIFT+HOME	last item
 RETURN 		activate the selected item
 SHIFT+RETURN 	activate the selected item, hiding the configuration registers
+f1 to f8	hotkeys for activating menu items (see prg.txt for examples)
 
 Acknowledgements
 
