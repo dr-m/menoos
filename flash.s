@@ -56,6 +56,8 @@ strout	= $cb1e			; output a NUL-terminated string
 setmsg	= $ff90			; control KERNAL messages
 setlfs	= $ffba			; set logical, first and second address
 b_setnam= $e254			; parse and set file name in BASIC
+b_comma	= $cefd			; test for comma
+b_getx	= $d79e			; evaluate text to 1 byte in X
 ;setnam	= $ffbd			; set file name
 open	= $ffc0			; open a file
 close	= $ffc3			; close a specified logical file
@@ -86,7 +88,7 @@ prgstart = $1201
 	.word prgstart
 	*=prgstart
 prg	.word nextln
-	.word 2015
+	.word 2016
 	.byte $9e		; SYS
 	.byte $30 + (start / 1000)
 	.byte $30 + ((start - (start / 1000 * 1000)) / 100)
@@ -96,14 +98,23 @@ prg	.word nextln
 	.byte $22		; image file name in quotes
 fn
 	.byte "ULTIMEM.BIN"
-	.byte $22
-;;; TODO=> add device number ,0
-	.dsb fn-*+17, $3a
+	.byte $22, ",00"
+	.dsb fn-*+20, $3a
 #endif
 	.byte 0
 nextln	.word 0
 #if FILEIO
 start	jsr b_setnam		; set the file name
+	jsr b_comma
+	jsr b_getx
+	txa
+	.(
+	bne havedev
+	lda curfa
+	bne havedev
+	printmsg_rts(specify_device)
+havedev	sta curfa
+	.)
 #else
 	.word ops		; pointer to the operation script
 start
@@ -553,6 +564,8 @@ dev_mismatch
 unknown_op
 	.byte RED, "UNKNOWN OP", WHITE, 0
 #if FILEIO
+specify_device
+	.byte "NEED INPUT FILE&DEVICE",0
 file_read
 	.byte RED, "FILE READ FAILURE", WHITE, 0
 #else
