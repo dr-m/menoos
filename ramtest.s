@@ -101,9 +101,7 @@ id	cmp unit_id,x
 	bpl id
 	cli
 	printmsg_rts(ultimem_not_detected)
-id_ok	lda unit_ramsize,x
-	sta ramsize
-	lda #ultimem_cfg_led
+id_ok	lda #ultimem_cfg_led
 	sta ultimem_cfg
 	lda #0
 	ldx #12
@@ -115,7 +113,23 @@ banks	sta ultimem_ram-1,x	; map address 0 to every address window
 	.)
 	printmsg(initializing)
 	.(
-	lda ramsize
+	;; detect the RAM size
+	ldy $4000
+	lda #1			; detected RAM size in 8KiB blocks
+ramsz	sta ultimem_blk2
+	cpy $2000
+	bne moreram
+	inc $4000
+	cpy $2000
+	bne ramtop
+	sty $4000
+moreram	asl
+	bne ramsz
+ramtop	sty $4000
+	lsr
+	lsr
+	sbc #0			; RAM size in 32KiB blocks, minus 1
+	sta ramsize
 	sta cnt
 	;; initialize 32k RAM banks
 init32k	lda cnt
@@ -371,9 +385,6 @@ ram_ok
 	;; UltiMem unit type identifier
 unit_id	.byte ultimem_id_512k, ultimem_id_8m
 unit_id_end
-	;; UltiMem RAM size (in multiples of 32k), minus 1
-unit_ramsize
-	.byte 15, 31
 ;; progress bar
 bar
 	.byte $20,$65,$74,$75,$61,$f6,$ea,$e7,$a0,$e5,$f4,$f5,$76,$6a,$67,$20

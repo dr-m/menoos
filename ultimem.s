@@ -79,10 +79,29 @@ id	cmp unit_id,x
 	printmsg_rts(ultimem_not_detected)
 id_ok	lda #ultimem_cfg_led
 	sta ultimem		; light up the LED
-	lda unit_ramsize,x
+	lda #0
+	ldx #15
+reginit	sta ultimem,x		; initialize the UltiMem registers
+	dex
+	bne reginit
+	lda #$f
+	sta ultimem_blk
+	;; detect the RAM size
+	ldy $4000
+	lda #1			; detected RAM size in 8KiB blocks
+ramsz	sta ultimem_blk2
+	cpy $2000
+	bne moreram
+	inc $4000
+	cpy $2000
+	bne ramtop
+	sty $4000
+moreram	inx
+	asl
+	bne ramsz
+ramtop	sty $4000
+	lda ramsize,x
 	sta config1
-	ldy #ultimem_cfg_led
-	sty ultimem_cfg
 	ldy #ultimem_ioram_0ki
 	sty ultimem_ioram	; RAM at I/O3; no memory at I/O2, RAM123
 	ldy #$ff
@@ -90,6 +109,7 @@ id_ok	lda #ultimem_cfg_led
 	sty ultimem_io+1
 	iny
 	sty ultimem_blk		; no memory at BLK5, BLK3, BLK2, BLK1
+	sty ultimem_blk2
 	cpx ram_id
 	bne ram_init
 	sec
@@ -389,9 +409,8 @@ ultimem_not_detected
 	;; UltiMem unit type identifier
 unit_id	.byte ultimem_id_512k, ultimem_id_8m
 unit_id_end
-	;; UltiMem RAM configuration selection
-unit_ramsize
-	.byte "C", "Y"
+	;; RAM size (8K, 16K, 32K, 64K, 128K, 256K, 512K, 1024K, 2048K) / 40K
+ramsize	.byte "AAAACFLYZ"
 	;; powers of 2
 pow2	.byte 1,2,4,8,16,32,64
 	;; RAM[123], I/O2 and I/O3 configuration table
