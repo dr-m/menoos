@@ -49,11 +49,15 @@ temp	= $fb			; temporary variable
 ram_id	= $9f00			; RAM configuration ID
 ram_cur	= $9f01			; currently selected RAM configuration
 ram_blk	= $9f02			; enabled RAM banks (25 slots)
-RAM123_EN	= 8		; ram_blk[] flag to enable RAM1 to RAM3
+BLK1_EN		= $01		; ram_blk[] flag to enable BLK1
+BLK2_EN		= $02		; ram_blk[] flag to enable BLK2
+BLK3_EN		= $04		; ram_blk[] flag to enable BLK3
+RAM123_EN	= $08		; ram_blk[] flag to enable RAM1 to RAM3
 BLK5_EN		= $10		; ram_blk[] flag to enable BLK5
 BLK_EN		= $17		; ram_blk[] flags to enable BLK[1235]
 IO2_EN		= $20		; ram_blk[] flags to enable I/O2
 IO3_EN		= $40		; ram_blk[] flags to enable I/O3
+IO_EN		= IO2_EN|IO3_EN	; ram_blk[] falgs to enable I/O2 and I/O3
 ram_crc	= ram_blk+25		; CRC-8 checksum
 crc8	= $e7			; X^8 + X^7 + X^6 + X^5 + X^2 + X + 1
 
@@ -127,6 +131,11 @@ ram_init
 clr	dex
 	sta ram_id,x
 	bne clr
+	ldx #presets_end-presets
+preset	lda presets-1,x
+	dex
+	sta ram_blk,x
+	bne preset
 ram_ok
 	.)
 	cli
@@ -411,6 +420,11 @@ unit_id	.byte ultimem_id_512k, ultimem_id_8m
 unit_id_end
 	;; RAM size (8K, 16K, 32K, 64K, 128K, 256K, 512K, 1024K, 2048K) / 40K
 ramsize	.byte "AAAACFLYZ"
+	;; configuration presets (default value of ram_blk[])
+presets	.byte BLK_EN|IO_EN, RAM123_EN|BLK_EN|IO_EN
+	.byte RAM123_EN|BLK5_EN|IO_EN
+	.byte RAM123_EN, BLK1_EN, BLK1_EN|BLK2_EN, BLK1_EN|BLK2_EN|BLK3_EN
+presets_end
 	;; powers of 2
 pow2	.byte 1,2,4,8,16,32,64
 	;; RAM[123], I/O2 and I/O3 configuration table

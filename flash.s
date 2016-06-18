@@ -97,6 +97,7 @@ prg	.word nextln
 fn
 	.byte "ULTIMEM.BIN"
 	.byte $22
+;;; TODO=> add device number ,0
 	.dsb fn-*+17, $3a
 #endif
 	.byte 0
