@@ -25,17 +25,24 @@
 
 #include "ultimem_regs.s"
 
-flash	= $6000			; base address of the flash ROM (BLK3)
-
-f000	= flash			; flash address 0
-toggle	= $40			; the flash toggle bit (DQ6)
-
 #if FILEIO
 st	= $90			; I/O status word
 curlf	= $b8			; current logical file
 curfa	= $ba			; current first address (device number)
 cursa	= $b9			; current secondary address
+
+flash	= $6000			; base address of the flash ROM (BLK3)
+ultimem_bank = ultimem_blk3
+ultimem_blk_def = $10		; flash at BLK3; no expansion RAM
+#else
+flash	= $a000			; base address of the flash ROM (BLK5)
+ultimem_bank = ultimem_blk5
+ultimem_blk_def = $7f		; flash at BLK5, 24k RAM at BLK[123]
 #endif
+
+f000	= flash			; flash address 0
+toggle	= $40			; the flash toggle bit (DQ6)
+
 crsrchr	= $d1			; cursor position in screen memory
 crsr_x	= $d3			; current cursor column
 crsrcol	= $f3			; cursor position in color memory
@@ -141,18 +148,18 @@ id_ok	lda autosel_lo,x
 	pha
 	lda ultimem_blk
 	sta ultimem_blk_save
-	lda ultimem_blk3
-	sta ultimem_blk3lo_save
-	lda ultimem_blk3 + 1
-	sta ultimem_blk3hi_save
+	lda ultimem_bank
+	sta ultimem_blk_lo_save
+	lda ultimem_bank + 1
+	sta ultimem_blk_hi_save
 	setcolor(cOK)
 	lda #cTEXT
 	sta txtcolor
-	lda #$10
-	sta ultimem_blk		; BLK3 flash ROM enable
+	lda #ultimem_blk_def
+	sta ultimem_blk		; flash ROM enable
 	lda #0
-	sta ultimem_blk3	; BLK3 bank select low
-	sta ultimem_blk3 + 1	; BLK3 bank select high
+	sta ultimem_bank	; bank select low
+	sta ultimem_bank + 1	; bank select high
 	ldy #$f0
 	sty flash		; poke x, $f0 (read array data)
 	ldx #$90		; $90 (autoselect)
@@ -261,11 +268,11 @@ exit
 ultimem_blk_save = *-1
 	sta ultimem_blk
 	lda #0
-ultimem_blk3lo_save = *-1
-	sta ultimem_blk3
+ultimem_blk_lo_save = *-1
+	sta ultimem_bank
 	lda #0
-ultimem_blk3hi_save = *-1
-	sta ultimem_blk3 + 1
+ultimem_blk_hi_save = *-1
+	sta ultimem_bank + 1
 	cli
 	rts
 
@@ -323,9 +330,9 @@ program
 	asl tmp
 	rol tmp2
 	rol
-	sta ultimem_blk3 + 1
+	sta ultimem_bank + 1
 	lda tmp2
-	sta ultimem_blk3
+	sta ultimem_bank
 	lda pout+1
 	and #$1f
 	ora #>flash
@@ -372,12 +379,23 @@ ppoll	lda f000		; poll the operation status
 progok	inc pout		; increment the address, wrap if necessary
 	bne prog
 	inc pout+1
-	bpl prog
-	lda #>flash		; wrap the bank at $c000
-	sta pout+1
-	inc ultimem_blk3
+#if flash - $6000
+#if flash - $a000
+	lda pout+1
+	eor #>(flash + $2000)
 	bne prog
-	inc ultimem_blk3 + 1
+#else
+	bit pout+1
+	bvc prog		; wrap around at flash+$2000 = $c000
+#endif
+#else
+	bpl prog		; wrap around at flash+$2000 = $8000
+#endif
+	lda #>flash		; wrap to the start of the flash address
+	sta pout+1
+	inc ultimem_bank
+	bne prog
+	inc ultimem_bank + 1
 	bne prog		; branch always
 op_all_complete
 	pla			; discard the return address
@@ -457,9 +475,9 @@ erase_blk
 	rol tmp
 	asl
 	rol tmp
-	sta ultimem_blk3
+	sta ultimem_bank
 	lda tmp
-	sta ultimem_blk3 + 1
+	sta ultimem_bank + 1
 	printmsg(erase_sec_in_progress_at)
 	lda #0
 	sta pout
@@ -479,9 +497,9 @@ printaddr
 	asl
 	asl
 	sta tmp2
-	lda ultimem_blk3
+	lda ultimem_bank
 	sta tmp
-	lda ultimem_blk3 + 1	; read the most significant bits of the address
+	lda ultimem_bank + 1	; read the most significant bits of the address
 	lsr
 	ror tmp
 	ror tmp2
