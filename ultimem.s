@@ -127,9 +127,9 @@ ramtop	sty $4000
 ram_init
 	stx ram_id
 	tya
-	ldx #ram_crc-ram_id
+	ldx #ram_crc-ram_id-1
 clr	dex
-	sta ram_id,x
+	sta ram_id+1,x
 	bne clr
 	ldx #presets_end-presets
 preset	lda presets-1,x
