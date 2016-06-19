@@ -370,9 +370,9 @@ usage1	.byte INIT, GREEN, "USING THE MENU      ", CR
 	.byte YELLOW,RVS_ON,"SHIFT",RVS_OFF,WHITE,"    HIDE ULTIMEM",CR
 	.byte "(WITH THE ABOVE KEYS)",CR
 	.byte "                     ",CR,0
-usage1b	.byte GREEN, "NAVIGATING THE MENU:", CR
+usage1b	.byte GREEN, "NAVIGATING THE MENU: ", CR
 	.byte YELLOW,RVS_ON,"CRSR",RVS_OFF,WHITE,"  MOVE LINE/PAGE ",CR
-	.byte YELLOW,RVS_ON,"HOME",RVS_OFF,WHITE,"  GO TO TOP    ",CR
+	.byte YELLOW,RVS_ON,"HOME",RVS_OFF,WHITE,"  GO TO TOP     ",CR
 	.byte YELLOW,RVS_ON,"A",RVS_OFF,WHITE,"-"
 	.byte YELLOW,RVS_ON,"Z",RVS_OFF,WHITE
 	.byte "   SEARCH FOR     ",CR
@@ -385,7 +385,7 @@ usage2	.byte INIT, GREEN, "MENU STRUCTURE      ", WHITE, CR
 	.byte YELLOW,"_",WHITE, " GOES UP ONE LEVEL. ", CR
 	.byte "CURRENT SELECTION IS ", CR
 	.byte "IN THE CENTER,       ", CR
-	.byte "HIGHLIGHTED IN ", BLUE, RVS_ON, "BLUE", RVS_OFF, WHITE, ".", CR
+	.byte "HIGHLIGHTED IN ", BLUE, RVS_ON, "BLUE", RVS_OFF, WHITE, ". ", CR
 	.byte 0
 usage2b	.byte "ROM IMAGES ARE ALIGN-", CR
 	.byte "ED AT 8K BOUNDARIES  ", CR
