@@ -54,7 +54,7 @@ menu.img: menu.s
 # You can adapt these rules yourself, for your own content. Try:
 # make ultimem8m.bin
 # xvic -ultimem ultimem8m.img
-ultimem512k.img: menu.img filelist.txt $(TARGET)
+ultimem512k.img: menu.img filelist.txt $(PRGS) $(TARGET)
 	./$(TARGET) $< $@ 524288 < filelist-small.txt
 ultimem8m.img: menu.img filelist.txt $(TARGET)
 	./$(TARGET) $< $@ 8388608 < filelist.txt

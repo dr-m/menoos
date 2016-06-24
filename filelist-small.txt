@@ -10,6 +10,18 @@
 "Games"/games
 )
 
+# A hidden directory (not reachable via links from the root directory above)
+(
+"UltiMem Config"	ultimem.prg
+f1
+"UltiMem RAM Test"	ramtest.prg
+f5
+"UltiMem BankTest"	banktest.prg
+f7
+"Flash Programmer"	flash4file.prg
+f8
+)
+
 (
 *games.cart
 "_"/root.games.cart
@@ -115,6 +127,5 @@
 *games.basic.0k
 "_"/games.basic.ref.0k
 "Word Game"		vic20/games.basic/unexpanded/Word Game.prg
-"Word Match"		vic20/games.basic/unexpanded/Word Match.prg
 "Zap"			vic20/games.basic/unexpanded/Zap.prg
 )
