@@ -34,10 +34,12 @@ cursa	= $b9			; current secondary address
 flash	= $6000			; base address of the flash ROM (BLK3)
 ultimem_bank = ultimem_blk3
 ultimem_blk_def = $10		; flash at BLK3; no expansion RAM
+ultimem_blk_mask = $cf
 #else
 flash	= $a000			; base address of the flash ROM (BLK5)
 ultimem_bank = ultimem_blk5
 ultimem_blk_def = $7f		; flash at BLK5, 24k RAM at BLK[123]
+ultimem_blk_mask = 0
 #endif
 
 f000	= flash			; flash address 0
@@ -155,7 +157,13 @@ id_ok	lda autosel_lo,x
 	setcolor(cOK)
 	lda #cTEXT
 	sta txtcolor
+#if ultimem_blk_mask
+	lda ultimem_blk
+	and #ultimem_blk_mask
+	ora #ultimem_blk_def
+#else
 	lda #ultimem_blk_def
+#endif
 	sta ultimem_blk		; flash ROM enable
 	lda #0
 	sta ultimem_bank	; bank select low
