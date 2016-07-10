@@ -168,6 +168,10 @@ id_ok	lda autosel_lo,x
 	lda #0
 	sta ultimem_bank	; bank select low
 	sta ultimem_bank + 1	; bank select high
+#if ultimem_cfg_noled
+	lda #ultimem_cfg_noled
+#endif
+	sta ultimem_cfg
 	ldy #$f0
 	sty flash		; poke x, $f0 (read array data)
 	ldx #$90		; $90 (autoselect)
@@ -218,6 +222,8 @@ open_ok	ldy st
 	jmp error_println_exit
 next_op	jsr read		; read the next op code
 	jsr op_do		; process it
+	ldy #ultimem_cfg_noled
+	sty ultimem_cfg
 	bit st
 	bvc next_op
 	setcolor(cOK)
@@ -248,7 +254,12 @@ file_read_error
 	ldx #0
 	lda (pin,x)		; read the first opcode without preincrement
 	jsr op_do
-oploop	ldx #0
+oploop
+	ldx #ultimem_cfg_noled
+	stx ultimem_cfg
+#if ultimem_cfg_noled
+	ldx #0
+#endif
 	jsr read
 	jsr op_do
 	jmp oploop
@@ -266,13 +277,15 @@ error_println_exit
 	lda #$0d		; output a carriage return (line break)
 	jsr chrout
 	setcolor(cERR)		; flag error status
-exit
+exit				; exit to the operating system
 #if FILEIO
 	lda #1
 	jsr close
 	jsr clrchn
 #endif
-	lda #0			; exit
+	lda #ultimem_cfg_noled
+	sta ultimem_cfg
+	lda #0
 ultimem_blk_save = *-1
 	sta ultimem_blk
 	lda #0
@@ -304,6 +317,12 @@ op_do	pha
 	pha
 	lda optab,x
 	pha
+#if ultimem_cfg_led - ultimem_cfg_noled - 1
+	lda #ultimem_cfg_led
+	sta ultimem_cfg
+#else
+	inc ultimem_cfg
+#endif
 	rts
 op_unknown
 	printmsg(unknown_op)
