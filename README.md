@@ -68,12 +68,15 @@ You can generate a more comprehensive menu image from
 software in a subdirectory named `vic20`.  Invoke it as follows:
 
 ```sh
-make ultimem8m.img
+mkdir build
+cd build
+cmake ..
+cmake --build . --target ultimem8m.img
 xvic -ultimem ultimem8m.img
 ```
 or (for real hardware)
 ```sh
-make flash4file.prg ultimem8m.bin
+cmake --build . flash4file.prg ultimem8m.bin
 ```
 
 See separate documents for [how to invoke the in-circuit
@@ -102,10 +105,10 @@ André Fachat and others.
   software, and it includes a memory configuration selector. Press
   `f1` or `f3` to read instructions, `f5` to select RAM
   configurations, and `f7` to exit.
-* [Makefile](Makefile) builds all software. In the menu images it
-  generates, `ultimem.prg` is accessible by pressing `f1`, or by
-  pressing `RETURN` when the cursor is positioned on the first menu
-  item.
+* [CMakeLists.txt](CMakeLists.txt) builds all software. In the menu
+  images it generates, `ultimem.prg` is accessible by pressing `f1`,
+  or by pressing `RETURN` when the cursor is positioned on the first
+  menu item.
 
 The following targets are built from `flash.s`:
 
@@ -161,7 +164,8 @@ The 24 KiB expansion is compatible with 8 KiB and 16 KiB.
 | `SHIFT`+`RETURN` | activate the selected item, hiding the configuration registers |
 | `f1`-`f8` | hotkeys for activating special menu items |
 
-Special menu items generated from [Makefile](Makefile):
+Special menu items are available in the images generated from
+[prg.txt](prg.txt) or [filelist.txt](filelist.txt):
 
 | key  | action |
 |------|--------|
