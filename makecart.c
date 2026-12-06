@@ -165,8 +165,9 @@ allocate8K (void)
 static int
 allocate (fladdr_t addr, size_t size)
 {
-  unsigned i0 = addr >> 16, j0 = 7 & (addr >> 13);
-  unsigned i1 = (addr + size - 1) >> 16, j1 = 7 & ((addr + size - 1) >> 13);
+  unsigned i0 = addr >> 16 & 0xff, j0 = 7 & (addr >> 13);
+  unsigned i1 = (addr + size - 1) >> 16 & 0xff,
+    j1 = 7 & ((addr + size - 1) >> 13);
   unsigned j2 = (i0 == i1) ? j1 : 7;
   unsigned i, j, k = 0;
   octet_t* a, b, allocation[bitmap_size];
@@ -240,7 +241,7 @@ updateOffset (fladdr_t dest, fladdr_t addr)
 static fladdr_t
 writeSubmenu (struct menuent* ent, fladdr_t addr, unsigned lineno)
 {
-  const size_t size = 3 + sizeof *ent;
+  const unsigned size = 3 + sizeof *ent;
   fladdr_t nextAddr = firstAddr + size;
   octet_t* e = image + firstAddr;
 
@@ -322,11 +323,14 @@ copyImage (const uint8_t* data, unsigned size, uint_fast16_t start,
     memcpy (page + 0xc00, data, size);
     memcpy (page + 0x1400, data, size);
     memcpy (page + 0x1c00, data, size);
+    /* fall through */
   case 0x800:
     memcpy (page + 0x800, data, size);
     memcpy (page + 0x1800, data, size);
+    /* fall through */
   case 0x1000:
     memcpy (page + 0x1000, data, size);
+    /* fall through */
   case 0x2000:
     break;
   }
@@ -363,7 +367,7 @@ closeEntry (unsigned lineno, struct menuent* ent)
 
   encodeAddr (ent->prev, menuPrev);
   encodeAddr (ent->next, ADDR_UNKNOWN);
-  ent->flags = prgTypeFlags | prgMemFlags;
+  ent->flags = (uint8_t) prgTypeFlags | (uint8_t) prgMemFlags;
 
   if (prgTypeFlags == mCartridge) {
     const uint8_t* data = prgData;
@@ -433,7 +437,7 @@ addFile (const char* name,
 	 struct menuent* ent)
 {
   /** length of the block read */
-  uint_fast16_t length;
+  size_t length;
   /** room for start address */
   uint8_t start[2];
   /** the file */
@@ -480,7 +484,7 @@ addFile (const char* name,
       return 0;
     }
 
-    prgEnd = length + prgStart;
+    prgEnd = (uint_fast16_t) length + prgStart;
     prgWarp = prgTypeFlags == mCartridge && prgEnd < 0x8000
       ? prgEnd
       : 0x8000;
@@ -489,7 +493,7 @@ addFile (const char* name,
   else if ((!start[0] && start[1] == (uint8_t) 0xa0 && prgEnd == prgWarp) ||
 	   prgEnd == (((uint_fast16_t) start[1] << 8) | start[0])) {
     /* subsequent file */
-    prgEnd += length;
+    prgEnd += (uint_fast16_t) length;
     return ent;
   }
   else {
@@ -794,7 +798,7 @@ processFile (FILE* file)
 	  break;
 	case '/':
 	  if (n_ref >= ref_size) {
-	    unsigned newsize = ref_size;
+	    size_t newsize = ref_size;
 	    if (newsize) {
 	      struct menuref* newref;
 	      do newsize <<= 1; while (n_ref >= newsize);

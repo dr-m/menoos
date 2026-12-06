@@ -85,6 +85,7 @@ main (int argc, char** argv)
 	goto end_of_block;
       }
       c = 0xff;
+      /* fall through */
     default:
       if (pos == 0) {
 	if (!ftell (flash))
@@ -94,14 +95,15 @@ main (int argc, char** argv)
 	putc (0, flash), putc (0, flash); /* length */
 	putc (ofs & 0xff, flash);
 	putc ((ofs >> 8) & 0xff, flash);
-	putc (ofs >> 16, flash);
+	putc ((ofs >> 16) & 0xff, flash);
       }
 
       putc (c, flash);
 
       if (++blksz < 65535)
 	break;
-      /* fall through if the block grows to 64K in length */
+      /* the block grows to 64K in length */
+      /* fall through */
     case EOF:
     end_of_block:
       if (pos) {
@@ -115,7 +117,7 @@ main (int argc, char** argv)
 	}
 
 	if (putc (blksz & 0xff, flash) == EOF ||
-	    putc (blksz >> 8, flash) == EOF) {
+	    putc ((blksz >> 8) & 0xff, flash) == EOF) {
 	  fputs (argv[2], stderr);
 	  perror (": putc");
 	  fclose (cart);
