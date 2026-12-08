@@ -28,10 +28,18 @@ dependencies on the ROM routines, this should be rather easy to port
 to other 6502 based computers.  Supporting other forms of storage than
 on-cartridge flash ROM would take some more effort.
 
-## Hardware Notes
+## Hardware Variants
 
-The [UltiMem](https://www.go4retro.com/products/ultimem/), a product
-of RETRO Innovations, is an "all-in-one" cartridge for the Commodore
+The current design of the menu software assumes the presence of some
+bank switching hardware that expose at least 32 KiB RAM and up to
+16 MiB of flash ROM via 8 KiB blocks corresponding to the external
+Vic-20 memory bank selection signals BLK1, BLK2, BLK3, BLK5 or as a
+3 KiB expansion corresponding to the signals RAM1, RAM2, RAM3.
+
+The [UltiMem bank switching registers](ultimem_regs.s) are described
+in more detail on the
+[UltiMem](https://www.go4retro.com/products/ultimem/) product page of
+RETRO Innovations.  It is an "all-in-one" cartridge for the Commodore
 Vic-20 that consists of in-system programmable Flash ROM and RAM,
 enough for storing and running almost all Vic-20 software ever
 produced.  There is a
@@ -51,6 +59,16 @@ switched quickly, without involving any copying.
 In other words, the UltiMem version was created from the original by
 stripping out [PuCrunch](https://a1bert.kapsi.fi/Dev/pucrunch/), which
 is a hybrid LZ77 and RLE compressor by Albert of Pu-239 (Pasi Ojala).
+
+Currently, the [menu software](menu.s) is a monolith. However, direct
+references to the [`ultimem_regs.s`](ultimem_regs.s) are limited to
+the `reset` and `boot` sequences as well as the routines `getbyt1` and
+`getbyt` that fetch data from a 24-bit address `menupos`.  With some
+conditional processing, we could build images for multiple hardware
+variants from the same assembler source code.  Because the images are
+small and fast to produce, we could do without any CMake option to
+select a variant.  For supporting other computers than the Vic-20, it
+might be cleanest to separate the video dependent part.
 
 ## Installation
 
