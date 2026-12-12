@@ -148,8 +148,12 @@ no3k	lda #$7f
 no8k	lda #$fe		; key STOP pressed?
 	stx $9120
 	cmp $9121
-	bne menu
+	bne nostop
 	jmp boot0k		; unexpanded RAM
+nostop	sta $9120
+	cpx $9121		; key '7' pressed?
+	bne menu
+	jmp boot27k
 	;; no hot key pressed => go to the menu
 menu	tya			; Y=0
 clram	sta 0,y			; fill $000..$3ff with $00
@@ -430,6 +434,8 @@ noch	ldy #0			; UltiMem registers enabled, LED off
 	beq boot0k		; stop => reset to unexpanded VIC-20
 	cpx #$33
 	beq boot3k		; 3 => reset to 3k expanded VIC-20
+	cpx #$37
+	beq boot27k		; 7 => reset to 27k expanded VIC-20
 	cpx #$38
 	beq boot8k		; 8 => reset to 8k+ expanded VIC-20
 	ldy #ultimem_cfg_dis	; UltiMem registers disabled, LED off
@@ -437,6 +443,8 @@ noch	ldy #0			; UltiMem registers enabled, LED off
 	beq boot0k		; shift+stop => reset to unexpanded, disable
 	cpx #$23		; shift+3 => reset to 3k expanded, disable
 	beq boot3k
+	cpx #$27
+	beq boot27k		; shift+7 => reset to 27k expanded, disable
 	cpx #$28
 	beq boot8k		; shift+8 => reset to 8k expanded, disable
 	cpx #$85		; f1
@@ -467,16 +475,21 @@ nofn	jmp getchar
 	.)
 
 	;; Boot into BASIC, with ultimem_cfg=Y
-boot8k	ldx #1
+boot27k	lda #ultimem_ioram_3k	; 3k RAM, nothing at I/O2, I/O3
+	.byte $2c
+boot8k	lda #ultimem_ioram_0k	; nothing at RAM123, I/O2, I/O3
+	ldx #1
 	stx ultimem_blk2
 	inx
 	stx ultimem_blk3
 	ldx #ultimem_blk_5_24k	; BLK5 ROM, BLK1..BLK3 RAM
 	bne boot		; branch always
-boot3k	ldx #ultimem_ioram_3k	; 3k RAM, nothing at I/O2, I/O3
-	stx ultimem_ioram
-boot0k	ldx #ultimem_blk_5_0k	; BLK5 ROM only
-boot	stx ultimem_blk
+boot0k	lda #ultimem_ioram_0k	; nothing at RAM123, I/O2, I/O3
+	.byte $2c
+boot3k	lda #ultimem_ioram_3k	; 3k RAM, nothing at I/O2, I/O3
+	ldx #ultimem_blk_5_0k
+boot	sta ultimem_ioram
+	stx ultimem_blk
 	jsr cpreset
 	stx $9002		; blank the screen (zero columns)
 	sty reset_cfg
@@ -693,6 +706,7 @@ curr	jsr getbyt1		; skip the prev and next links
 	clc
 	rts			; return the first byte of the menu entry
 
+	.dsb 5,$ff	; prevent page boundary crossings below
 	;; raster interrupt handler for 6560-101 (NTSC-M)
 irq_n	lda $9124	; get the Timer A value
 	sec		; (42 + 32 to 49 + 32 cycles delay at this stage)
@@ -894,12 +908,12 @@ loop	lda copy_-1,x
 	bcc use3k
 	bne copyit		; unexpanded
 
-	;; 8k+ (24k) RAM
+	;; 8k+ (3k+24k) RAM
 	inc ultimem_blk2
 	lda #2
 	sta ultimem_blk3
 	ldx #ultimem_blk_5_24k	; BLK5 ROM, BLK1..BLK3 RAM
-	bne copyit		; branch always
+	;; fall through (also enable 3k RAM)
 use3k	lda #ultimem_ioram_3k	; 3k RAM, nothing at I/O2, I/O3
 	sta ultimem_ioram
 copyit	txa
