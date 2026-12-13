@@ -134,26 +134,27 @@ loop	sta $9132,x		; initialize the VIA registers
 	tay			; Y=0 => UltiMem registers enabled, LED off
 	.(
 	lda #$fe
-	ldx #$fd		; key '3' pressed?
 	sta $9120
-	cpx $9121
+	ldx $9121
+	cpx #$fd		; key '3' pressed?
 	bne no3k
 	jmp boot3k		; 3 kilobytes
-no3k	lda #$7f
+no3k	cpx #$fb		; key '5' pressed?
+	bne no35k
+	jmp boot35k		; 35 kilobytes
+no35k	cpx #$f7		; key '7' pressed?
+	bne no27k
+	jmp boot27k             ; 27 kilobytes
+no27k	ldx #$7f
+	stx $9120
 	ldx #$f7		; key '8' pressed?
-	sta $9120
 	cpx $9121
 	bne no8k
 	jmp boot8k		; 8+ kilobytes (24 KiB)
-no8k	lda #$fe		; key STOP pressed?
-	stx $9120
-	cmp $9121
-	bne nostop
-	jmp boot0k		; unexpanded RAM
-nostop	sta $9120
-	cpx $9121		; key '7' pressed?
+no8k	stx $9120
+	cmp $9121		; key STOP pressed?
 	bne menu
-	jmp boot27k
+	jmp boot0k		; unexpanded RAM
 	;; no hot key pressed => go to the menu
 menu	tya			; Y=0
 clram	sta 0,y			; fill $000..$3ff with $00
