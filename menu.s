@@ -434,6 +434,8 @@ noch	ldy #0			; UltiMem registers enabled, LED off
 	beq boot0k		; stop => reset to unexpanded VIC-20
 	cpx #$33
 	beq boot3k		; 3 => reset to 3k expanded VIC-20
+	cpx #$35
+	beq beq35k		; 5 => reset to 35k expanded VIC-20
 	cpx #$37
 	beq boot27k		; 7 => reset to 27k expanded VIC-20
 	cpx #$38
@@ -443,6 +445,8 @@ noch	ldy #0			; UltiMem registers enabled, LED off
 	beq boot0k		; shift+stop => reset to unexpanded, disable
 	cpx #$23		; shift+3 => reset to 3k expanded, disable
 	beq boot3k
+	cpx #$25
+beq35k	beq boot35k		; shift+5 => reset to 35k expanded, disable
 	cpx #$27
 	beq boot27k		; shift+7 => reset to 27k expanded, disable
 	cpx #$28
@@ -502,6 +506,29 @@ boot	sta ultimem_ioram
 	pha			; jump address
 	lda #4
 	pha			; Interrupt flag set, others clear
+	jmp block_reset_0
+
+boot35k	lda #ultimem_ioram_3k	; 3k RAM, nothing at I/O2, I/O3
+	sta ultimem_ioram
+	jsr cpreset
+	stx $9002		; blank the screen (zero columns)
+	inx
+	stx ultimem_blk1
+	inx
+	stx ultimem_blk2
+	inx
+	stx ultimem_blk3
+	inx
+	lda #ultimem_blk_32k	; BLK5 RAM, BLK1..BLK3 RAM
+	sta reset_blk
+	sty reset_cfg
+	ldy #0
+	lda ireset+1
+	pha
+	lda ireset
+	pha			; jump address
+	lda #4			; Interrupt flag set, others clear
+	pha			; status register
 	jmp block_reset_
 
 	;; display the menu, centered at the current entry (menupos)
@@ -706,7 +733,6 @@ curr	jsr getbyt1		; skip the prev and next links
 	clc
 	rts			; return the first byte of the menu entry
 
-	.dsb 5,$ff	; prevent page boundary crossings below
 	;; raster interrupt handler for 6560-101 (NTSC-M)
 irq_n	lda $9124	; get the Timer A value
 	sec		; (42 + 32 to 49 + 32 cycles delay at this stage)
@@ -909,9 +935,12 @@ loop	lda copy_-1,x
 	bne copyit		; unexpanded
 
 	;; 8k+ (3k+24k) RAM
-	inc ultimem_blk2
-	lda #2
-	sta ultimem_blk3
+	ldx #1
+	stx ultimem_blk1
+	inx
+	stx ultimem_blk2
+	inx
+	stx ultimem_blk3
 	ldx #ultimem_blk_5_24k	; BLK5 ROM, BLK1..BLK3 RAM
 	;; fall through (also enable 3k RAM)
 use3k	lda #ultimem_ioram_3k	; 3k RAM, nothing at I/O2, I/O3
@@ -925,7 +954,10 @@ copyit	txa
 	pla
 	and #$3f		; nothing mapped at BLK5
 	tay
-	sty reset_blk
+	eor #$3f		; all of BLK1, BLK2, BLK3 mapped?
+	bne no35k
+	ldy #ultimem_blk_32k    ; yes => enable RAM at BLK5 as well
+no35k	sty reset_blk
 
 	pla			; the keypress ($0d or $8d)
 	and #$80
@@ -971,7 +1003,9 @@ lptrset	sta screen
 	lda #<warmstt
 	pha			; start address
 	lda #0			; all flags clear
-invoke	pha			; status register
+	pha			; status register
+	ldx #4			; BLK5 address LSB
+	tay			; BLK5 address MSB
 	jmp block_reset_
 
 ;;; Code for copying an image from flash (BLK5) to RAM
@@ -1129,6 +1163,9 @@ loop	lda block_reset-1,x
 block_reset
 *	= $100
 block_reset_
+	stx ultimem_blk5
+	sty ultimem_blk5+1
+block_reset_0
 reset_blk = *+1
 	lda #0
 	sta ultimem_blk

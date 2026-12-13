@@ -24,6 +24,7 @@ ultimem_cfg_noled = 0		; UltiMem LED off
 ;;; values for the ultimem_blk register
 ultimem_blk_5_0k = $40		; BLK5 ROM, nothing at BLK1..BLK3
 ultimem_blk_5_24k = $7f		; BLK5 ROM, BLK1..BLK3 RAM
+ultimem_blk_32k = $ff		; BLK5 RAM, BLK1..BLK3 RAM
 ultimem_blk_24k = $3f		; nothing at BLK5; RAM at BLK1..BLK3
 ultimem_blk_3_5_0k = $50	; BLK3 ROM, BLK5 ROM; nothing at BLK1, BLK2
 ;;; values for the read-only ultimem_id register

@@ -144,8 +144,8 @@ program images.  The selection can be influenced at image creation
 time by writing a '3' or '8' immediately after the closing quote.  See
 [makecart.c](makecart.c), and see [filelist.txt](filelist.txt) for
 examples.  In this way, a cartridge image can be bundled with a RAM
-expansion.  Note: The '8' will actually enable 27 KiB (3 KiB + 24 KiB)
-of expansion RAM.
+expansion.  Note: The '8' will actually enable all expansion RAM
+blocks (3 KiB + 24 KiB + 8 KiB = 35 KiB).
 
 ## Keyboard commands of the menu software
 
@@ -159,6 +159,7 @@ configurations:
 |--------|----------------------|
 | `STOP` | unexpanded (3583 bytes free) |
 | `3`    | 3 KiB memory expansion (6655 bytes free) |
+| `5`    | 35 KiB memory expansion (28159 bytes free) |
 | `7`    | 27 KiB memory expansion (28159 bytes free) |
 | `8`    | 24 KiB memory expansion (28159 bytes free) |
 
@@ -166,8 +167,8 @@ If you additionally hold the `SHIFT` key, the configuration registers
 will be hidden, for maximum compatibility with programs that write to
 normally unmapped address space (`$9ff0-$9fff`).
 
-The 24 KiB and 27 KiB expansions should be compatible with progrmas
-that require a 8 KiB or 16 KiB expansion.
+The 24 KiB, 27 KiB and 35 KiB expansions should be compatible with programs
+that require an 8 KiB or 16 KiB expansion.
 
 ### Navigation keys
 
